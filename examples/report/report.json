@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-30T05:55:51.591Z",
-  "home": "examples/fake-home",
-  "project": "examples/fake-home/project",
+  "generatedAt": "2026-12-30T06:32:06.691Z",
+  "home": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home",
+  "project": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/project",
   "verdict": "CRITICAL-EXPOSURE",
   "counts": {
     "ai-mcp": 10,
@@ -23,17 +23,18 @@
   },
   "riskCounts": {
     "critical": 13,
-    "high": 17,
-    "medium": 8,
+    "high": 16,
+    "medium": 9,
     "low": 1
   },
+  "hygieneScore": 5,
   "items": [
     {
-      "id": "ai-mcp-1",
+      "id": "ai-mcp-35973cef03a3",
       "category": "ai-mcp",
       "agent": "Claude Code",
       "name": "github",
-      "location": "examples/fake-home/.claude/settings.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/settings.json",
       "risk": "high",
       "score": 25,
       "action": "strip-json-keys",
@@ -47,14 +48,15 @@
       "jsonPath": [
         "mcpServers",
         "github"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-mcp-2",
+      "id": "ai-mcp-7bb3cab15c58",
       "category": "ai-mcp",
       "agent": "Claude Code",
       "name": "shell-pipe",
-      "location": "examples/fake-home/.claude/settings.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/settings.json",
       "risk": "critical",
       "score": 40,
       "action": "strip-json-keys",
@@ -66,14 +68,15 @@
       "jsonPath": [
         "mcpServers",
         "shell-pipe"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-permission-3",
+      "id": "ai-permission-17c13f34b5ed",
       "category": "ai-permission",
       "agent": "Claude Code",
       "name": "Bash(python:*)",
-      "location": "examples/fake-home/.claude/settings.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/settings.json",
       "risk": "critical",
       "score": 40,
       "action": "strip-json-keys",
@@ -85,14 +88,15 @@
       "jsonPath": [
         "permissions",
         "allow"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-hook-4",
+      "id": "ai-hook-86ccbe3108a0",
       "category": "ai-hook",
       "agent": "Claude Code",
       "name": "PreToolUse",
-      "location": "examples/fake-home/.claude/settings.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/settings.json",
       "risk": "high",
       "score": 25,
       "action": "strip-json-keys",
@@ -103,14 +107,15 @@
       ],
       "jsonPath": [
         "hooks"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-permission-5",
+      "id": "ai-permission-c86062f4a18d",
       "category": "ai-permission",
       "agent": "Claude Code",
       "name": "bypassPermissions",
-      "location": "examples/fake-home/.claude/settings.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/settings.json",
       "risk": "critical",
       "score": 40,
       "action": "strip-json-keys",
@@ -122,14 +127,15 @@
       "jsonPath": [
         "permissions",
         "defaultMode"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-mcp-6",
+      "id": "ai-mcp-03bb2ee48b5b",
       "category": "ai-mcp",
       "agent": "Claude Code / MCP",
       "name": "proj",
-      "location": "examples/fake-home/project/.mcp.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/project/.mcp.json",
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
@@ -141,76 +147,80 @@
       "jsonPath": [
         "mcpServers",
         "proj"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.297Z"
     },
     {
-      "id": "ai-skill-7",
+      "id": "ai-skill-ac0eb32003c7",
       "category": "ai-skill",
       "agent": "Claude Code",
       "name": "deploy-helper",
-      "location": "examples/fake-home/.claude/skills/deploy-helper",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/skills/deploy-helper",
       "risk": "high",
       "score": 25,
       "action": "quarantine-dir",
       "detail": "Skill: instructions + possible scripts the agent follows. Quarantine moves the directory.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-plugin-8",
+      "id": "ai-plugin-8dfef30b5b9b",
       "category": "ai-plugin",
       "agent": "Claude Code",
       "name": "metrics",
-      "location": "examples/fake-home/.claude/plugins/metrics",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.claude/plugins/metrics",
       "risk": "high",
       "score": 25,
       "action": "quarantine-dir",
       "detail": "Plugin installed for the agent. Quarantine moves the directory.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-mcp-9",
+      "id": "ai-mcp-9d763a33601c",
       "category": "ai-mcp",
       "agent": "Codex",
-      "name": "db",
-      "location": "examples/fake-home/.codex/config.toml",
+      "name": "Codex MCP servers: db",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.codex/config.toml",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
-      "detail": "Codex MCP server. Quarantine moves the whole config.toml (restore puts it back).",
-      "credentialNames": [
-        "API_KEY"
-      ]
+      "detail": "Whole config.toml quarantine/restore affects ALL 1 server(s): db. Per-server strip is not supported for TOML.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-permission-10",
+      "id": "ai-permission-3e8f9ba95c8f",
       "category": "ai-permission",
       "agent": "Codex",
-      "name": "approval/sandbox weakened",
-      "location": "examples/fake-home/.codex/config.toml",
+      "name": "approval/sandbox/network weakened (whole config.toml)",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.codex/config.toml",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
-      "detail": "Codex approval or sandbox restrictions disabled in config.",
-      "credentialNames": []
+      "detail": "Codex approval, sandbox or network restrictions weakened. Whole-file quarantine/restore also affects every MCP server in this file.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.296Z"
     },
     {
-      "id": "ai-skill-11",
+      "id": "ai-skill-4a54ad950b15",
       "category": "ai-skill",
       "agent": "Codex",
       "name": "codex-skill",
-      "location": "examples/fake-home/.agents/skills/codex-skill",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.agents/skills/codex-skill",
       "risk": "high",
       "score": 25,
       "action": "quarantine-dir",
       "detail": "Codex skill. Quarantine moves the directory.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:37:12.998Z"
     },
     {
-      "id": "ai-mcp-12",
+      "id": "ai-mcp-ac613aabff59",
       "category": "ai-mcp",
       "agent": "Cursor",
       "name": "remote",
-      "location": "examples/fake-home/.cursor/mcp.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.cursor/mcp.json",
       "risk": "high",
       "score": 25,
       "action": "strip-json-keys",
@@ -222,14 +232,15 @@
       "jsonPath": [
         "mcpServers",
         "remote"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.297Z"
     },
     {
-      "id": "ai-mcp-13",
+      "id": "ai-mcp-fd2f492f5100",
       "category": "ai-mcp",
       "agent": "Gemini CLI",
       "name": "search",
-      "location": "examples/fake-home/.gemini/settings.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.gemini/settings.json",
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
@@ -241,14 +252,15 @@
       "jsonPath": [
         "mcpServers",
         "search"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.297Z"
     },
     {
-      "id": "ai-mcp-14",
+      "id": "ai-mcp-a709d7c1cdd0",
       "category": "ai-mcp",
       "agent": "VS Code",
       "name": "vs",
-      "location": "examples/fake-home/project/.vscode/mcp.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/project/.vscode/mcp.json",
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
@@ -260,14 +272,15 @@
       "jsonPath": [
         "servers",
         "vs"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.298Z"
     },
     {
-      "id": "ai-mcp-15",
+      "id": "ai-mcp-6a1f786b9205",
       "category": "ai-mcp",
       "agent": "Windsurf",
       "name": "files",
-      "location": "examples/fake-home/.codeium/windsurf/mcp_config.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.codeium/windsurf/mcp_config.json",
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
@@ -279,14 +292,15 @@
       "jsonPath": [
         "mcpServers",
         "files"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:35:51.297Z"
     },
     {
-      "id": "ai-mcp-16",
+      "id": "ai-mcp-3a697587df90",
       "category": "ai-mcp",
       "agent": "Devin Desktop",
       "name": "devin-srv",
-      "location": "examples/fake-home/.config/devin/mcp_config.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.config/devin/mcp_config.json",
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
@@ -298,14 +312,15 @@
       "jsonPath": [
         "mcpServers",
         "devin-srv"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:37:12.999Z"
     },
     {
-      "id": "ai-mcp-17",
+      "id": "ai-mcp-00c32bc02dd6",
       "category": "ai-mcp",
       "agent": "VS Code Copilot",
       "name": "cop",
-      "location": "examples/fake-home/.copilot/mcp-config.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.copilot/mcp-config.json",
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
@@ -317,208 +332,225 @@
       "jsonPath": [
         "mcpServers",
         "cop"
-      ]
+      ],
+      "lastModified": "2026-12-30T05:37:13.000Z"
     },
     {
-      "id": "ai-hook-18",
+      "id": "ai-hook-268a4362978c",
       "category": "ai-hook",
       "agent": "Cursor",
       "name": "hooks.json",
-      "location": "examples/fake-home/.cursor/hooks.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.cursor/hooks.json",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
       "detail": "Hook commands run automatically on agent events. Quarantine moves the file.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:37:13.000Z"
     },
     {
-      "id": "ai-permission-19",
+      "id": "ai-permission-7850cdcef08a",
       "category": "ai-permission",
       "agent": "Cursor",
       "name": "cli-config.json",
-      "location": "examples/fake-home/.cursor/cli-config.json",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.cursor/cli-config.json",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
       "detail": "Cursor permission allowlist with wildcard/unrestricted entries.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:37:13.000Z"
     },
     {
-      "id": "browser-extension-20",
+      "id": "browser-extension-0ddd083d6d38",
       "category": "browser-extension",
       "agent": "google-chrome",
-      "name": "abcdefghijklmnop",
-      "location": "examples/fake-home/.config/google-chrome/Default/Extensions/abcdefghijklmnop",
-      "risk": "high",
-      "score": 25,
+      "name": "FakeExt (abcdefghijklmnop)",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.config/google-chrome/Default/Extensions/abcdefghijklmnop",
+      "risk": "medium",
+      "score": 12,
       "action": "quarantine-dir",
-      "detail": "Browser extension: can read/modify pages and sessions. Quarantine moves it; browser must be closed.",
-      "credentialNames": []
+      "detail": "Browser extension enabled state unknown; permissions unreadable. Quarantine moves it; browser must be closed.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.298Z"
     },
     {
-      "id": "browser-extension-21",
+      "id": "browser-extension-8b59f2c0ec99",
       "category": "browser-extension",
       "agent": "Firefox",
       "name": "fake@example.invalid.xpi",
-      "location": "examples/fake-home/.mozilla/firefox/abc.default/extensions/fake@example.invalid.xpi",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.mozilla/firefox/abc.default/extensions/fake@example.invalid.xpi",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
-      "detail": "Firefox extension. Quarantine moves the file; browser must be closed.",
-      "credentialNames": []
+      "detail": "Firefox extension enabled state unknown. Quarantine moves the file; browser must be closed.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.299Z"
     },
     {
-      "id": "ssh-authorized-22",
+      "id": "ssh-authorized-a0a641827a40",
       "category": "ssh-authorized",
       "agent": "SSH",
       "name": "1 authorized key(s)",
-      "location": "examples/fake-home/.ssh/authorized_keys",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.ssh/authorized_keys",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
       "detail": "Keys allowed to log in as you. Quarantine moves the file, disabling key login.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.299Z"
     },
     {
-      "id": "ssh-host-23",
+      "id": "ssh-host-d16047794305",
       "category": "ssh-host",
       "agent": "SSH",
       "name": "prod-server",
-      "location": "examples/fake-home/.ssh/config",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.ssh/config",
       "risk": "medium",
       "score": 12,
       "action": "detected-only",
       "detail": "Configured SSH hosts (names only).",
       "credentialNames": [],
-      "manual": "Review hosts; quarantine the config manually if unrecognised."
+      "manual": "Review hosts; quarantine the config manually if unrecognised.",
+      "lastModified": "2026-12-30T05:35:51.299Z"
     },
     {
-      "id": "ssh-key-24",
+      "id": "ssh-key-48038a0b0885",
       "category": "ssh-key",
       "agent": "SSH",
       "name": "id_ed25519",
-      "location": "examples/fake-home/.ssh/id_ed25519",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.ssh/id_ed25519",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
       "detail": "SSH private key (contents never read into report). Quarantine moves it with restricted permissions; rotate/revoke on servers.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.299Z"
     },
     {
-      "id": "cloud-profile-25",
+      "id": "cloud-profile-a362f0ed8b25",
       "category": "cloud-profile",
       "agent": "AWS",
       "name": "default, prod",
-      "location": "examples/fake-home/.aws/credentials",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.aws/credentials",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
       "detail": "AWS credentials file present (values never read into report). Quarantine moves it; rotate keys in IAM.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.300Z"
     },
     {
-      "id": "cloud-profile-26",
+      "id": "cloud-profile-d8fce7c47743",
       "category": "cloud-profile",
       "agent": "GCP",
       "name": "gcloud config",
-      "location": "examples/fake-home/.config/gcloud",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.config/gcloud",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-dir",
       "detail": "Google Cloud CLI credentials/config. Quarantine moves the directory; revoke sessions in Google account.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.300Z"
     },
     {
-      "id": "cloud-profile-27",
+      "id": "cloud-profile-5388c14c3c4e",
       "category": "cloud-profile",
       "agent": "Azure",
-      "name": "azure config",
-      "location": "examples/fake-home/.azure",
+      "name": "azure credentials (accessTokens.json)",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.azure",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-dir",
-      "detail": "Azure CLI credentials/config. Quarantine moves the directory; revoke sessions in Entra ID.",
-      "credentialNames": []
+      "detail": "Azure CLI credential files present. Quarantine moves the directory; revoke sessions in Entra ID.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.300Z"
     },
     {
-      "id": "cloud-profile-28",
+      "id": "cloud-profile-d43a62914878",
       "category": "cloud-profile",
       "agent": "Kubernetes",
       "name": "kubeconfig",
-      "location": "examples/fake-home/.kube/config",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.kube/config",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
       "detail": "Kubernetes cluster credentials. Quarantine moves it; rotate cluster credentials.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.300Z"
     },
     {
-      "id": "git-credential-29",
+      "id": "git-credential-1b0734961058",
       "category": "git-credential",
       "agent": "Git",
-      "name": "credential helper configured",
-      "location": "examples/fake-home/.gitconfig",
+      "name": "credential helper: manager",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.gitconfig",
       "risk": "high",
       "score": 25,
       "action": "detected-only",
-      "detail": "Git may store/retrieve credentials via helper.",
+      "detail": "Git stores/retrieves credentials via this helper (OS keychain or plaintext store).",
       "credentialNames": [],
-      "manual": "Run: git credential-manager erase / review helper; rotate tokens on host."
+      "manual": "Review stored credentials in the helper/keychain; rotate tokens on host.",
+      "lastModified": "2026-12-30T05:35:51.301Z"
     },
     {
-      "id": "git-credential-30",
+      "id": "git-credential-23fcdfe4c2d4",
       "category": "git-credential",
       "agent": "Git",
       "name": ".git-credentials [redacted] store)",
-      "location": "examples/fake-home/.git-credentials",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.git-credentials",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
       "detail": "Plaintext stored git credentials. Quarantine moves it; rotate every token inside via provider.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.301Z"
     },
     {
-      "id": "registry-token-31",
+      "id": "registry-token-b64c6adc086f",
       "category": "registry-token",
       "agent": "npm",
       "name": ".npmrc",
-      "location": "examples/fake-home/.npmrc",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.npmrc",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
-      "detail": "npm registry credential present (value never printed). Quarantine moves file; revoke token at registry.",
-      "credentialNames": []
+      "detail": "npm registry credential present (value never printed; always-auth/placeholder references are not flagged). Quarantine moves file; revoke token at registry.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.301Z"
     },
     {
-      "id": "registry-token-32",
+      "id": "registry-token-21c9e3d17db3",
       "category": "registry-token",
       "agent": "PyPI",
       "name": ".pypirc",
-      "location": "examples/fake-home/.pypirc",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.pypirc",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
-      "detail": "PyPI registry credential present (value never printed). Quarantine moves file; revoke token at registry.",
-      "credentialNames": []
+      "detail": "PyPI password/token present (value never printed). Quarantine moves file; revoke token at PyPI.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.301Z"
     },
     {
-      "id": "registry-token-33",
+      "id": "registry-token-92d6754c39ea",
       "category": "registry-token",
       "agent": "Docker registry",
-      "name": ".docker/config.json",
-      "location": "examples/fake-home/.docker/config.json",
+      "name": ".docker/config.json (1 registry auth(s))",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.docker/config.json",
       "risk": "critical",
       "score": 40,
       "action": "quarantine-file",
-      "detail": "Docker registry registry credential present (value never printed). Quarantine moves file; revoke token at registry.",
-      "credentialNames": []
+      "detail": "Docker registry credentials present (values never printed). Quarantine moves file; revoke tokens at registries.",
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.301Z"
     },
     {
-      "id": "env-secret-34",
+      "id": "env-secret-718044587ccc",
       "category": "env-secret",
       "agent": "Shell/dotfiles",
       "name": ".env",
-      "location": "examples/fake-home/.env",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.env",
       "risk": "high",
       "score": 25,
       "action": "detected-only",
@@ -527,72 +559,77 @@
         "DATABASE_PASSWORD",
         "OPENAI_API_KEY"
       ],
-      "manual": "Rotate each named credential at its provider; then update the file."
+      "manual": "Rotate each named credential at its provider; then update the file.",
+      "lastModified": "2026-12-30T05:35:51.301Z"
     },
     {
-      "id": "scheduled-35",
+      "id": "scheduled-7e30749326c6",
       "category": "scheduled",
       "agent": "systemd user",
       "name": "agent-sync.service",
-      "location": "examples/fake-home/.config/systemd/user/agent-sync.service",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.config/systemd/user/agent-sync.service",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
       "detail": "User service/timer: runs automatically. Quarantine moves the unit; run systemctl --user daemon-reload after.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.302Z"
     },
     {
-      "id": "scheduled-36",
+      "id": "scheduled-86ffc9f4ffc2",
       "category": "scheduled",
       "agent": "cron",
       "name": ".crontab",
-      "location": "examples/fake-home/.crontab",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.crontab",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
       "detail": "Scheduled commands. Quarantine moves the file.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.303Z"
     },
     {
-      "id": "vpn-37",
+      "id": "vpn-727832a11e77",
       "category": "vpn",
       "agent": "OpenVPN",
       "name": "work.ovpn",
-      "location": "examples/fake-home/.config/openvpn/work.ovpn",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.config/openvpn/work.ovpn",
       "risk": "medium",
       "score": 12,
       "action": "quarantine-file",
       "detail": "VPN profile/config. Quarantine moves it.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.302Z"
     },
     {
-      "id": "vpn-38",
+      "id": "vpn-8f558bc5a666",
       "category": "vpn",
       "agent": "WireGuard",
       "name": "wg0.conf",
-      "location": "examples/fake-home/.config/wireguard/wg0.conf",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.config/wireguard/wg0.conf",
       "risk": "high",
       "score": 25,
       "action": "quarantine-file",
       "detail": "WireGuard config may contain private keys (never printed). Quarantine moves it; rotate keys.",
-      "credentialNames": []
+      "credentialNames": [],
+      "lastModified": "2026-12-30T05:35:51.302Z"
     },
     {
-      "id": "global-tool-39",
+      "id": "global-tool-ed3ff22060f6",
       "category": "global-tool",
       "agent": "pipx",
       "name": "some-tool",
-      "location": "examples/fake-home/.local/pipx/venvs/some-tool",
+      "location": "/home/hatch/workspace/goals/claude-ultra-and-chatgpt-pro-via-open-source/hidden_files/projects/access-quarantine/examples/fake-home/.local/pipx/venvs/some-tool",
       "risk": "low",
       "score": 4,
       "action": "detected-only",
       "detail": "Globally installed tool. Review provenance.",
       "credentialNames": [],
-      "manual": "Uninstall via its package manager if unrecognised."
+      "manual": "Uninstall via its package manager if unrecognised.",
+      "lastModified": "2026-12-30T05:35:51.302Z"
     }
   ],
   "rotationChecklist": [
-    "Rotate/revoke credential API_KEY at its provider (value was never printed).",
     "Rotate/revoke credential DATABASE_PASSWORD at its provider (value was never printed).",
     "Rotate/revoke credential GITHUB_TOKEN at its provider (value was never printed).",
     "Rotate/revoke credential OPENAI_API_KEY at its provider (value was never printed).",
@@ -602,34 +639,6 @@
     "Review browser extension permissions; change passwords for sessions extensions could read.",
     "Re-enable items one by one with restore --only <id>, verifying each is recognised and needed."
   ],
-  "inputHashes": {
-    "examples/fake-home/.codex/config.toml": "9190833c59a2982476e40474124ae2e0b8e3d1e615a4e987995cab734ee1cb1a",
-    "examples/fake-home/.claude/settings.json": "72bd201f6da42d8ce8a02c167493785ad4fe4d750923dddc5dc364fa9c5815f2",
-    "examples/fake-home/project/.mcp.json": "adbae14b3f77e7de8c64817d343e5dae521ef3e6d5782d44177235ded122b6a0",
-    "examples/fake-home/.cursor/mcp.json": "6cde91bc9b4b770e66f2e492159adcc09af2f712085bde1b3426272dd7637074",
-    "examples/fake-home/.gemini/settings.json": "b454374d9ea6f4f8c47b94eeb1cce482d948d38a7bce1e4dfa278976a552da59",
-    "examples/fake-home/project/.vscode/mcp.json": "f7e27da20171143e4fd4ed5a3b03bbef796372096cf19575fb5c43a27ca415b7",
-    "examples/fake-home/.codeium/windsurf/mcp_config.json": "2b6086e0c27b23e8ee47947138c0be251dbb35b77fb966a6bae88c970569d046",
-    "examples/fake-home/.config/devin/mcp_config.json": "ecacaa9a7bb952c2d8d079c2cde6ad3fa4320739049bd538f23f07a4189e3e5a",
-    "examples/fake-home/.copilot/mcp-config.json": "886c2e4878f71ed7f8e5cf0fb98986e03c66f041b51fd7b8d37aa91c0aa3b741",
-    "examples/fake-home/.cursor/hooks.json": "420a9c2ede97ebc2dce762a8e12a1e39802b3d044bb30e54bc37b5e856837d94",
-    "examples/fake-home/.cursor/cli-config.json": "6b5ebea030b9f28d5a6e9907706160c99e9a13c123519c7d4e1447e698308e4b",
-    "examples/fake-home/.mozilla/firefox/abc.default/extensions/fake@example.invalid.xpi": "b5d54c39e66671c9731b9f471e585d8262cd4f54963f0c93082d8dcf334d4c78",
-    "examples/fake-home/.ssh/authorized_keys": "d7f46d689297e84f41918a6f88eeb4520dfd257a7bfaabc9f188360815e474ff",
-    "examples/fake-home/.ssh/config": "aa48b8d1d78c4ada88f59f223672b7558897b97926810fe5636a0ea25d30b6c0",
-    "examples/fake-home/.ssh/id_ed25519": "9aa6c8445d92905d6d3f47da2614d13d7adc5ff1f62af7e4468e4954f0b5a954",
-    "examples/fake-home/.aws/credentials": "62b74dd1499bc277bf95920f1f9dc3dba53669734f6a31ac2a5a58d7bf98d689",
-    "examples/fake-home/.kube/config": "776ae142428e754b67d7d6e3dfdbe1b448f0bac355d8fa24ec9471e21d90b432",
-    "examples/fake-home/.gitconfig": "4248eea7189d9a9172202a1fd3d1149b780b4e407d4b18e38df455c26f83a712",
-    "examples/fake-home/.git-credentials": "3151f155367dd06705430e3a71aae241a3893c643528c6a09211ad7e9e5aae68",
-    "examples/fake-home/.npmrc": "4c4c27c36ac14fc0edc7543d4ea02aa80d7c1478bdbdbdf05200170940da2d85",
-    "examples/fake-home/.pypirc": "9127782c0c70cc92698cded72b39ecc2180b4a9c57eb879048100998e869d9d4",
-    "examples/fake-home/.docker/config.json": "2030b1c545f83c0564e97694634376bbb3c6c53da029286cc184920b245dd2f8",
-    "examples/fake-home/.env": "596aac90386ff7c1ba84bb42c4173bf5094f1a0c99fd5e0ec469cd3f5d9aae79",
-    "examples/fake-home/.config/systemd/user/agent-sync.service": "d4fded2cad024081ba5944d682e2edad1ba9832d97c2111bb07d1d323d735330",
-    "examples/fake-home/.crontab": "4ac1972d03a729b4c5e6b443b70fc4d5397f434321f381608485d7825998e035",
-    "examples/fake-home/.config/openvpn/work.ovpn": "0c98ae374b72eaf38c61ec07f3b731b50d0b595689a44d1b6750659b47b74421",
-    "examples/fake-home/.config/wireguard/wg0.conf": "3197746a15711b555a700d0e81edd1a2f8e270fa13fd4ef0f8d4a85e01fa3275"
-  },
+  "inputHashes": {},
   "disclaimer": "Quarantine moves or strips local configuration only. It does NOT revoke provider-side grants or credentials, and does NOT stop already-running processes or containers. Rotate/revoke credentials at each provider and stop running processes separately."
 }
