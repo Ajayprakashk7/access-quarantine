@@ -43,7 +43,7 @@ const stages={
   plan:{
     label:'/ DRY-RUN EXAMPLE',badge:'NO CHANGES APPLIED',score:'04',title:'Representative plan items',summary:'Four selected fixture entries, not a complete quarantine plan.',chart:false,
     rows:[['MCP shell','Strip config key','critical'],['SSH key','Move file','critical'],['Agent hook','Strip config key','high'],['SSH host','Detected only','medium']],
-    note:'A real dry-run would require explicit review and separate authorization before applying local changes.',
+    note:'Apply and restore are qualified on fictional fixtures only; no local action is executed by this website.',
     map:'Highlighted edge is a proposed local action or detected-only item. No grant disconnected.'
   },
   recover:{
@@ -65,8 +65,8 @@ const specimenDetails={
  'Agent hook':'The fixture marks PreToolUse as high risk. Proposed local action: strip its config key; separately consider already-running commands.',
  'SSH host':'The fixture identifies a configured SSH host as medium risk. Detected only: manually review the host and configuration.',
  'Provider grants':'Review the issuer, scope and ownership. Rotate or revoke separately in the provider console; a moved credential is not revocation.',
- 'Running agents':'Stop authorized running agents by normal documented means. This tool lists processes but never kills them.',
- 'Local configuration':'Verify a real manifest and restore selected items only if authorized. Hash checks and conflict refusal support local recovery.'
+ 'Running agents':'Stop authorized running agents by normal documented means. Opt-in live inventory may list processes; this tool never kills them.',
+ 'Local configuration':'Verify a fictional manifest and restore selected fixture items only. Hash checks and conflict refusal support the tested recovery workflow.'
 };
 const specimenEdges={'MCP shell':'agent','SSH key':'ssh','Agent hook':'agent','SSH host':'ssh','Provider grants':'cloud','Running agents':'agent','Local configuration':'local'};
 function inspectSpecimen(title){
