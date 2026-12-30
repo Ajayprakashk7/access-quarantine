@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T05:37:22.129Z",
+  "generatedAt": "2026-12-30T05:55:51.591Z",
   "home": "examples/fake-home",
   "project": "examples/fake-home/project",
   "verdict": "CRITICAL-EXPOSURE",
@@ -37,12 +37,16 @@
       "risk": "high",
       "score": 25,
       "action": "strip-json-keys",
-      "detail": "MCP server via npx. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command npx (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [
         "GITHUB_TOKEN"
       ],
       "jsonKeys": [
         "mcpServers.github"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "github"
       ]
     },
     {
@@ -54,10 +58,14 @@
       "risk": "critical",
       "score": 40,
       "action": "strip-json-keys",
-      "detail": "MCP server via bash. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command bash (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.shell-pipe"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "shell-pipe"
       ]
     },
     {
@@ -73,6 +81,10 @@
       "credentialNames": [],
       "jsonKeys": [
         "permissions.allow"
+      ],
+      "jsonPath": [
+        "permissions",
+        "allow"
       ]
     },
     {
@@ -87,6 +99,9 @@
       "detail": "Hooks run shell commands automatically on agent events.",
       "credentialNames": [],
       "jsonKeys": [
+        "hooks"
+      ],
+      "jsonPath": [
         "hooks"
       ]
     },
@@ -103,6 +118,10 @@
       "credentialNames": [],
       "jsonKeys": [
         "permissions.defaultMode"
+      ],
+      "jsonPath": [
+        "permissions",
+        "defaultMode"
       ]
     },
     {
@@ -114,10 +133,14 @@
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
-      "detail": "MCP server via proj-mcp. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command proj-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.proj"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "proj"
       ]
     },
     {
@@ -191,10 +214,14 @@
       "risk": "high",
       "score": 25,
       "action": "strip-json-keys",
-      "detail": "MCP server via https://mcp.example.invalid/sse (remote). Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via remote https://mcp.example.invalid/[redacted] (path/query/userinfo redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.remote"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "remote"
       ]
     },
     {
@@ -206,10 +233,14 @@
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
-      "detail": "MCP server via search-mcp. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command search-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.search"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "search"
       ]
     },
     {
@@ -221,10 +252,14 @@
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
-      "detail": "MCP server via vs-mcp. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command vs-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
-        "mcpServers.vs"
+        "servers.vs"
+      ],
+      "jsonPath": [
+        "servers",
+        "vs"
       ]
     },
     {
@@ -236,10 +271,14 @@
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
-      "detail": "MCP server via files-mcp. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command files-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.files"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "files"
       ]
     },
     {
@@ -251,10 +290,14 @@
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
-      "detail": "MCP server via x. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command x (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.devin-srv"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "devin-srv"
       ]
     },
     {
@@ -266,10 +309,14 @@
       "risk": "medium",
       "score": 12,
       "action": "strip-json-keys",
-      "detail": "MCP server via y. Quarantine strips it from config (backup kept).",
+      "detail": "MCP server via local command y (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.",
       "credentialNames": [],
       "jsonKeys": [
         "mcpServers.cop"
+      ],
+      "jsonPath": [
+        "mcpServers",
+        "cop"
       ]
     },
     {
@@ -422,7 +469,7 @@
       "id": "git-credential-30",
       "category": "git-credential",
       "agent": "Git",
-      "name": ".git-credentials (plaintext store)",
+      "name": ".git-credentials [redacted] store)",
       "location": "examples/fake-home/.git-credentials",
       "risk": "critical",
       "score": 40,
@@ -583,5 +630,6 @@
     "examples/fake-home/.crontab": "4ac1972d03a729b4c5e6b443b70fc4d5397f434321f381608485d7825998e035",
     "examples/fake-home/.config/openvpn/work.ovpn": "0c98ae374b72eaf38c61ec07f3b731b50d0b595689a44d1b6750659b47b74421",
     "examples/fake-home/.config/wireguard/wg0.conf": "3197746a15711b555a700d0e81edd1a2f8e270fa13fd4ef0f8d4a85e01fa3275"
-  }
+  },
+  "disclaimer": "Quarantine moves or strips local configuration only. It does NOT revoke provider-side grants or credentials, and does NOT stop already-running processes or containers. Rotate/revoke credentials at each provider and stop running processes separately."
 }
