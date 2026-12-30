@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
-import { scan, panic, restore, status, verifyQuarantine, renderMarkdown, renderHtml, saveBaseline, loadBaseline, diffBaseline, renderDiffMarkdown, loadPolicy, evaluatePolicy, renderPolicyMarkdown, usageEvidence, toxicFlows, recommendations, RISK_RANK, type Risk } from "./index.js";
+import { scan, panic, restore, status, verifyQuarantine, renderMarkdown, renderHtml, saveBaseline, loadBaseline, diffBaseline, renderDiffMarkdown, loadPolicy, evaluatePolicy, renderPolicyMarkdown, usageEvidence, toxicFlows, recommendations, isRisk, type Risk } from "./index.js";
 
 const HELP = `access-quarantine — preventive machine-access hygiene (panic quarantine is the fallback)
 
@@ -92,7 +92,7 @@ try {
   const home = requireDir(flag("--home"), "--home");
   const project = requireDir(flag("--project"), "--project");
   const thresholdRaw = flag("--fail-on-new") || "high";
-  if (!(thresholdRaw in RISK_RANK)) throw new Error("--fail-on-new must be low|medium|high|critical.");
+  if (!isRisk(thresholdRaw)) throw new Error("--fail-on-new must be low|medium|high|critical.");
   const threshold = thresholdRaw as Risk;
   const scanCommands=new Set(["scan","report","diff","review","check","panic"]);
   if(has("--live")&&has("--no-live"))throw new Error("Choose either --live or --no-live.");

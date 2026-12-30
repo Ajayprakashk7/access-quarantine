@@ -1198,7 +1198,8 @@ export function renderHtml(r: Report): string {
 // ================= Preventive hygiene (v1.2, hardened v1.3) =================
 // Prevention first: baseline what access exists, diff on a schedule, fail CI
 // on NEW or CHANGED high-risk grants, review by expiry. Panic is the fallback.
-export const RISK_RANK: Record<Risk, number> = { low: 1, medium: 2, high: 3, critical: 4 };
+export const RISK_RANK: Readonly<Record<Risk, number>> = Object.freeze({ low: 1, medium: 2, high: 3, critical: 4 });
+export const isRisk = (value: unknown): value is Risk => typeof value === "string" && Object.hasOwn(RISK_RANK,value);
 export function hygieneScore(rc: Record<Risk, number>): number {
   const weighted = rc.critical * 15 + rc.high * 8 + rc.medium * 3 + rc.low * 1;
   return Math.round(100 * Math.exp(-weighted / 120));
@@ -1225,19 +1226,35 @@ export function portableLocation(location: string, home: string, project: string
 export const itemKey = (i: { category: string; agent: string; name: string; location: string; selectorHash?: string; identityHash?: string; jsonPath?: string[] }, home = "", project = "") =>
   JSON.stringify([i.category, i.agent, i.name, home ? portableLocation(i.location, home, project) : i.location, ...(i.selectorHash || i.identityHash ? [i.selectorHash || "", i.identityHash || "", i.jsonPath || []] : [])]);
 function fingerprintItem(i: Item): string {
-  try {
-    if (i.action === "strip-json-keys") {
-      const j = JSON.parse((readSafe(i.location) ?? "").replace(/^\uFEFF/, ""));
-      return sha256(JSON.stringify(extractFragment(j, i) ?? null));
-    }
-    if (i.action === "strip-toml-sections")
-      return sha256(extractTomlServer(readSafe(i.location) ?? "", i.jsonPath![1]) ?? "null");
-    if (!path.isAbsolute(i.location) || !exists(i.location)) return sha256(i.name + i.detail);
-    const st = fs.lstatSync(i.location);
-    if (st.isDirectory()) return sha256(`dir:${i.location}:${list(i.location).join(",")}`);
+  // Bind actionable baseline content to the exact scan receipt. A subsequent
+  // read failure or changed selection is not a stable "unreadable" fingerprint.
+  if(i.action!=="detected-only") {
+    try {
+      const cap=capture(i.location);
+      if(itemIdentity(i,cap)!==i.id)throw Error();
+      if(i.action==="strip-json-keys"||i.action==="strip-toml-sections"){
+        const raw=readSafe(i.location);
+        if(raw===null||sha256(raw)!==cap.hash)throw Error();
+        const fragment=i.action==="strip-json-keys"
+          ? JSON.stringify(extractFragment(JSON.parse(raw.replace(/^\uFEFF/,"")),i)??null)
+          : (extractTomlServer(raw,i.jsonPath![1])??"null");
+        return sha256(fragment);
+      }
+      // Include complete, bounded tree contents (never follow symlinks).
+      // No absolute location is hashed into the portable content fingerprint.
+      return cap.hash;
+    }catch{throw new Error("Access item changed or became unreadable since scan; retry inspection before comparing/saving a baseline.");}
+  }
+  // Detected-only items are observations, not a promise of file access.
+  // Preserve the existing best-effort content observation for ordinary files.
+  try{
+    if(!path.isAbsolute(i.location)||!exists(i.location))return sha256(i.name+i.detail);
+    const st=safeLstat(i.location);
+    if(st.isDirectory())return sha256(`dir:${i.location}:${list(i.location).join(",")}`);
     return hashPath(i.location);
-  } catch { return sha256(`unreadable:${i.location}:${i.name}`); }
+  }catch{return sha256(`unreadable:${i.location}:${i.name}`);}
 }
+
 export function makeBaseline(r: Report): Baseline {
   return {
     format: "access-quarantine-baseline", version: 1, createdAt: r.generatedAt,
@@ -1273,7 +1290,7 @@ export function loadBaseline(file: string): Baseline {
   if (typeof b.hygieneScore !== "number" || b.hygieneScore < 0 || b.hygieneScore > 100) throw bad("hygieneScore out of range");
   const keys = new Set<string>(); const recomputed: Record<Risk, number> = { critical: 0, high: 0, medium: 0, low: 0 };
   for (const i of b.items) {
-    if (!i || typeof i.key !== "string" || typeof i.name !== "string" || !(i.risk in RISK_RANK) || !Array.isArray(i.credentialNames))
+    if (!i || typeof i.key !== "string" || typeof i.name !== "string" || !isRisk(i.risk) || !Array.isArray(i.credentialNames))
       throw bad("malformed item");
     if (keys.has(i.key)) throw bad("duplicate item keys");
     keys.add(i.key); recomputed[i.risk as Risk]++;
@@ -1315,8 +1332,10 @@ export function diffBaseline(b: Baseline, r: Report): BaselineDiff {
     baselineCreatedAt: b.createdAt, added, removed, changed, unchangedCount, riskDelta, warnings,
     hygiene: { before: b.hygieneScore, after: r.hygieneScore, delta: r.hygieneScore - b.hygieneScore },
     // ANY change to a grant at/above threshold gates — not only risk escalation.
-    newAtOrAbove: (risk: Risk) => [...added, ...changed.map(c => c.after)]
-      .filter(i => RISK_RANK[i.risk] >= RISK_RANK[risk]),
+    newAtOrAbove: (risk: Risk) => {
+      if(!isRisk(risk))throw new Error("Risk threshold must be low|medium|high|critical.");
+      return [...added, ...changed.map(c => c.after)].filter(i => RISK_RANK[i.risk] >= RISK_RANK[risk]);
+    },
   };
 }
 export function renderDiffMarkdown(d: BaselineDiff, r: Report): string {
@@ -1350,46 +1369,61 @@ export function loadPolicy(file: string): Policy {
   for (const k of ["allowCategories", "denyCategories"])
     if (p[k] !== undefined && (!Array.isArray(p[k]) || p[k].some((x: any) => typeof x !== "string")))
       throw new Error(`Policy ${k} must be an array of strings.`);
-  if (p.maxRisk !== undefined && !(p.maxRisk in RISK_RANK)) throw new Error(`Policy maxRisk must be low|medium|high|critical.`);
-  if (p.reviewIntervalDays !== undefined && (!Number.isFinite(p.reviewIntervalDays) || p.reviewIntervalDays < 1 || p.reviewIntervalDays > 3650))
+  if (p.maxRisk !== undefined && !isRisk(p.maxRisk)) throw new Error(`Policy maxRisk must be low|medium|high|critical.`);
+  if (p.reviewIntervalDays !== undefined && (!Number.isInteger(p.reviewIntervalDays) || p.reviewIntervalDays < 1 || p.reviewIntervalDays > 3650))
     throw new Error(`Policy reviewIntervalDays must be 1..3650.`);
   if (p.items !== undefined) {
     if (!p.items || typeof p.items !== "object" || Array.isArray(p.items)) throw new Error(`Policy items must be an object.`);
     for (const [k, v] of Object.entries<any>(p.items)) {
       if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error(`Policy items["${k}"] must be an object.`);
       for (const f of Object.keys(v)) if (!["reviewBy", "expires", "owner", "note"].includes(f))
-        throw new Error(`Policy items["${k}"]: unknown field "${f}".`);
+        throw new Error("Policy item contains an unknown field.");
+      for(const f of ["reviewBy","expires"])if(Object.hasOwn(v,f)&&parseDate(v[f])===null)
+        throw new Error(`Policy ${f} must be a valid date (YYYY-MM-DD or timestamp with explicit timezone).`);
+      for(const f of ["owner","note"])if(Object.hasOwn(v,f)&&typeof v[f]!=="string")
+        throw new Error(`Policy ${f} must be a string.`);
     }
   }
   return p as Policy;
 }
 export interface PolicyFinding { kind: string; itemId?: string; message: string; }
 export interface PolicyResult { compliant: boolean; violations: PolicyFinding[]; reminders: PolicyFinding[]; }
-const parseDate = (s?: string) => {
-  if (!s || !/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})?)?$/.test(s)) return null;
-  const t = Date.parse(s.length === 10 ? s + "T23:59:59Z" : s); return Number.isNaN(t) ? null : t;
+const parseDate = (s: unknown): number|null => {
+  if(typeof s!=="string")return null;
+  const parsed=/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2}))?$/.exec(s);
+  if(!parsed)return null;
+  const [,year,month,day,hour,minute,second,tz]=parsed;
+  const y=Number(year),m=Number(month),d=Number(day);
+  const leap=y%4===0&&(y%100!==0||y%400===0);
+  const maxDay=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][m-1];
+  if(!maxDay||d<1||d>maxDay||Number(hour??0)>23||Number(minute??0)>59||Number(second??0)>59)return null;
+  if(tz&&tz!=="Z"&&(Number(tz.slice(1,3))>23||Number(tz.slice(-2))>59))return null;
+  const t=Date.parse(s.length===10?s+"T23:59:59Z":s.replace(" ","T"));
+  return Number.isNaN(t)?null:t;
 };
+
 export function evaluatePolicy(r: Report, policy: Policy, now: Date = new Date(), baseline?: Baseline): PolicyResult {
+  if(policy.maxRisk!==undefined&&!isRisk(policy.maxRisk))throw new Error("Policy maxRisk must be low|medium|high|critical.");
   const violations: PolicyFinding[] = []; const reminders: PolicyFinding[] = [];
   const intervalDays = policy.reviewIntervalDays ?? 90;
   const intervalMs = intervalDays * 86400000;
   const matchedKeys = new Set<string>();
   for (const i of r.items) {
     const candidates = [itemKey(i, r.home, r.project), `${i.category}:${i.name}`, i.name];
-    const ipKey = candidates.find(k => policy.items?.[k]);
+    const ipKey = candidates.find(k => policy.items && Object.hasOwn(policy.items,k));
     if (ipKey) matchedKeys.add(ipKey);
     const ip: ItemPolicy | undefined = ipKey ? policy.items![ipKey] : undefined;
     if (policy.denyCategories?.includes(i.category))
       violations.push({ kind: "denied-category", itemId: i.id, message: `${i.name} (${i.category}) is in denyCategories.` });
-    else if (policy.allowCategories?.length && !policy.allowCategories.includes(i.category))
+    else if (policy.allowCategories !== undefined && !policy.allowCategories.includes(i.category))
       violations.push({ kind: "not-allowed-category", itemId: i.id, message: `${i.name} (${i.category}) is not in allowCategories.` });
     if (policy.maxRisk && RISK_RANK[i.risk] > RISK_RANK[policy.maxRisk])
       violations.push({ kind: "max-risk", itemId: i.id, message: `${i.name} is ${i.risk}, above policy maxRisk ${policy.maxRisk}.` });
     const exp = parseDate(ip?.expires); const rev = parseDate(ip?.reviewBy);
-    if (ip?.expires && exp === null) violations.push({ kind: "bad-expiry-date", itemId: i.id, message: `${i.name} has unparseable expires date (use YYYY-MM-DD).` });
+    if (ip?.expires !== undefined && exp === null) violations.push({ kind: "bad-expiry-date", itemId: i.id, message: `${i.name} has unparseable expires date (use YYYY-MM-DD).` });
     else if (exp !== null && exp < now.getTime())
       violations.push({ kind: "expired", itemId: i.id, message: `${i.name} grant expired ${ip!.expires}${ip!.owner ? ` (owner ${sanitizeText(ip!.owner)})` : ""} — remove or renew with review.` });
-    if (ip?.reviewBy && rev === null) violations.push({ kind: "bad-review-date", itemId: i.id, message: `${i.name} has unparseable reviewBy date (use YYYY-MM-DD).` });
+    if (ip?.reviewBy !== undefined && rev === null) violations.push({ kind: "bad-review-date", itemId: i.id, message: `${i.name} has unparseable reviewBy date (use YYYY-MM-DD).` });
     else if (rev !== null && rev < now.getTime())
       reminders.push({ kind: "review-overdue", itemId: i.id, message: `${i.name} review overdue since ${ip!.reviewBy}${ip!.owner ? ` (owner ${sanitizeText(ip!.owner)})` : ""}.` });
     else if (rev !== null && rev - now.getTime() < 14 * 86400000)

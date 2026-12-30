@@ -15,6 +15,14 @@ access-quarantine review --policy policy.json --baseline ~/.access-quarantine/ba
 Updating the baseline accepts new grants into the known-good set, so it
 requires `--force` and should only happen after reviewing the diff.
 
+Actionable file and directory fingerprints are content-bound. A directory
+change now includes nested file bytes, relative names and metadata, so an older
+baseline with shallow directory fingerprints can report changed grants on its
+first comparison. Review those changes before explicitly refreshing it. If an
+actionable object changes or becomes unreadable between scan and comparison,
+the operation fails closed and requires another scan. Detected-only observations
+retain their best-effort scope; they do not establish complete file coverage.
+
 ## Policy file
 
 ```json
@@ -34,6 +42,11 @@ Item keys may be the full item key (`category|agent|name|location`),
 reviews, unreviewed high/critical grants, stale-baseline and stale-mtime
 hints are reminders. Mtime is evidence of last modification only — never
 proof of non-use.
+
+Omit `allowCategories` for no category restriction; an explicit empty list
+allows no categories. Dates must be real calendar dates (`YYYY-MM-DD`, end
+of day UTC) or timestamps with an explicit timezone. Invalid values and risk
+levels are rejected, not silently treated as an absent limit.
 
 ## CI / pre-commit
 
