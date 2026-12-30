@@ -7,3 +7,5 @@
 5. Work the rotation checklist: revoke SSH/cloud/registry/API credentials at providers.
 6. Investigate root cause; rebuild trust item by item: `restore <id> --only <item>`.
 7. Keep audit log + manifest with incident record.
+
+8. Stop running agents/containers separately — quarantine moves config, it does not kill processes or revoke provider grants. Treat the rotation checklist as mandatory, not optional.

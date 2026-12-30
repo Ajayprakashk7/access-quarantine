@@ -4,7 +4,7 @@
 
 **The machine access kill switch.** One command inventories every access grant on a machine — AI agents, MCP servers, skills, plugins, hooks, permission allowlists, browser extensions, SSH keys, cloud credentials, registry tokens, scheduled tasks, VPN profiles — and can reversibly quarantine all of it, or one item at a time.
 
-People now install skills, tools, plugins and MCP connections on an AI's say-so, handing over credentials without limits. When that goes wrong — a malicious skill, a compromised MCP server, an enterprise laptop incident — nobody can answer "what access does this machine actually have?" access-quarantine answers it, stops it, and lets you restore item by item.
+People now install skills, tools, plugins and MCP connections on an AI's say-so, handing over credentials without limits. When that goes wrong — a malicious skill, a compromised MCP server, an enterprise laptop incident — nobody can answer "what access does this machine actually have?" access-quarantine answers it, quarantines the local access paths reversibly, and lets you restore item by item.
 
 ## Safety invariants
 
@@ -13,7 +13,7 @@ People now install skills, tools, plugins and MCP connections on an AI's say-so,
 - **Reversible.** `restore <manifest-id> [--only <id>]` puts everything back, hash-verified, refusing to overwrite.
 - **Secret values are never printed or logged** — credential names and locations only.
 - **No network. No process killing** (running agents/containers are listed, detected-only).
-- **Honest limits:** it cannot revoke provider keys for you; the report includes a rotation checklist.
+- **Honest limits:** moved or stripped config is **not** a revoked grant and does **not** stop already-running processes/containers. It cannot revoke provider keys for you; the report includes a rotation checklist, and running agents must be stopped separately.
 
 ## Quickstart (60 seconds)
 
@@ -73,3 +73,10 @@ npm test   # 43 tests, fixture fake-home, panic/restore round-trip
 ```
 
 MIT. Fictional fixtures only; never run `--apply` on a machine you do not own.
+
+## Safety model
+
+- Reports contain names only: no secret values, no MCP command arguments, no URL path/query/userinfo, no process/container command lines.
+- Before any mutation, an atomic private journal (0600, inside a 0700 quarantine directory) records planned items, hashes, identities and permissions; a receipt updates it after each item. Identity/hash are re-verified immediately before and after every action; anything changed or unverifiable fails closed and is reported as an explicit partial outcome (nonzero exit).
+- Selective JSON restore merges only the selected key back into the current file: unselected items stay stripped, later edits are preserved, and conflicts refuse rather than overwrite.
+- Quarantine is local configuration only. It does not revoke provider-side grants/credentials and does not stop running processes — rotate credentials and stop agents separately.
