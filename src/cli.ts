@@ -17,17 +17,18 @@ Preventive workflow:
                                               (--fail-on-new low|medium|high|critical, default high)
 
 Inventory / incident fallback:
-  scan [--home DIR] [--project DIR] [--out DIR] [--json] [--no-live]
+  scan [--home DIR] [--project DIR] [--out DIR] [--json] [--live | --no-live]
   panic [--apply --all | --apply --only <id>...]   (dry-run by default; ids are content-bound)
   verify <manifest-id>                        post-quarantine proof: absent/stripped + backups intact
   restore <manifest-id> [--only <id>]
   status
 
 Read-only by default. Never deletes. Secret values never printed.
-Live process/docker/crontab collection is on for scan/panic (names only, no command lines); --no-live disables.`;
+Static scan by default; --live explicitly opts into host process/docker/crontab and ambient environment inspection (names only).
+--no-live keeps collection static; status/verify/restore never collect live data.`;
 
 const VALUE_FLAGS = new Set(["--home", "--project", "--out", "--save-baseline", "--baseline", "--policy", "--transcripts", "--fail-on-new", "--only"]);
-const BOOL_FLAGS = new Set(["--json", "--ci", "--force", "--apply", "--all", "--no-live", "--help", "-h"]);
+const BOOL_FLAGS = new Set(["--json", "--ci", "--force", "--apply", "--all", "--no-live", "--live", "--help", "-h"]);
 function parseArgs(argv: string[]) {
   const cmd = argv[0];
   const flags = new Map<string, string[]>(); const bools = new Set<string>(); const positional: string[] = [];
@@ -61,7 +62,12 @@ function requireDir(p: string | undefined, label: string) {
 function collectLive(): { processes?: string; docker?: string; crontab?: string; cronDirs?: string[] } {
   const out: any = {};
   try { out.processes = execFileSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8", timeout: 3000 }); } catch {}
-  try { out.docker = execFileSync("docker", ["ps", "--format", "{{.ID}} {{.Image}} {{.Status}}"], { encoding: "utf8", timeout: 3000 }); } catch {}
+  try {
+    // Ambient Docker context/host may point to a remote machine.
+    const env={...process.env};delete env.DOCKER_HOST;delete env.DOCKER_CONTEXT;
+    const local=process.platform==="win32"?"npipe:////./pipe/docker_engine":"unix:///var/run/docker.sock";
+    out.docker=execFileSync("docker",["--host",local,"ps","--format","{{.ID}} {{.Image}} {{.Status}}"],{encoding:"utf8",timeout:3000,env});
+  }catch{}
   try { out.crontab = execFileSync("crontab", ["-l"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); } catch {}
   out.cronDirs = ["/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly"].filter(d => fs.existsSync(d));
   return out;
@@ -88,8 +94,15 @@ try {
   const thresholdRaw = flag("--fail-on-new") || "high";
   if (!(thresholdRaw in RISK_RANK)) throw new Error("--fail-on-new must be low|medium|high|critical.");
   const threshold = thresholdRaw as Risk;
-  const live = has("--no-live") ? {} : collectLive();
-  const doScan = () => scan({ home, project, env: process.env, ...live });
+  const scanCommands=new Set(["scan","report","diff","review","check","panic"]);
+  if(has("--live")&&has("--no-live"))throw new Error("Choose either --live or --no-live.");
+  if(has("--live")&&!scanCommands.has(cmd))throw new Error("--live is only valid for inventory/planning commands.");
+  const liveEnabled=has("--live");
+  const doScan=()=>{
+    const r=scan({home,project,env:liveEnabled?process.env:{},...(liveEnabled?collectLive():{})});
+    if(!liveEnabled)r.disclaimer+=" Static scope: live processes, containers, installed crontab/system cron and ambient environment overrides were not inspected (use --live explicitly).";
+    return r;
+  };
 
   if (["scan", "report", "diff", "review", "check"].includes(cmd)) {
     if (positional.length) throw new Error(`Unexpected argument(s): ${positional.join(" ")}`);
@@ -145,11 +158,13 @@ try {
   } else if (cmd === "panic") {
     if (positional.length) throw new Error(`Unexpected argument(s): ${positional.join(" ")}`);
     if (has("--all") && only.length) throw new Error("Use either --all or --only <id>, not both.");
+    if(has("--apply")&&!has("--all")&&!only.length)throw new Error("Refusing to apply without --all or --only <id>.");
     const r = doScan();
     const res = panic(r, { apply: has("--apply"), all: has("--all"), only: only.length ? only : undefined });
     console.log(res.dryRun
       ? `DRY RUN — nothing changed. ${res.planned.length} item(s) would be quarantined:\n` + res.planned.map(i => `  ${i.id} [${i.risk}] ${i.category} ${i.name} (${i.location})`).join("\n") + `\nRe-run with --apply --all, or --apply --only <id> per item. Ids are bound to exact file content; if config changes, re-scan.`
       : `Panic ${res.manifest.status}: ${res.manifest.items.filter(i => i.status === "quarantined").length}/${res.manifest.items.length} quarantined. Manifest: ${res.manifest.id}\nVerify: access-quarantine verify ${res.manifest.id}\nRestore: access-quarantine restore ${res.manifest.id} [--only <id>]\nNote: moved/stripped config does not revoke provider grants or stop running processes — work the rotation checklist.`);
+    if(!liveEnabled)console.log("Static scope: live host and ambient environment overrides not inspected.");
     if (flag("--out")) writeReport(flag("--out")!, r);
     if (!res.dryRun && res.manifest.status !== "complete") process.exit(2);
   } else if (cmd === "restore" || cmd === "verify") {

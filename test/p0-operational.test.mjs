@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {scan,panic,restore,verifyQuarantine} from '../dist/index.js';
+import {fixtureCli} from './fixture-cli.mjs';
 const tmp=fs.realpathSync(os.tmpdir());
 function fixture(t){
  const d=fs.mkdtempSync(path.join(tmp,'aq-operational-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
@@ -63,4 +64,11 @@ test('restore refuses symlinked destination ancestor and preserves external fixt
 test('TOML config final symlink is not proof of successful quarantine',t=>{
  const x=fixture(t),f=path.join(x.h,'.codex/config.toml');put(f,'[mcp_servers.a]\ncommand="node"\n');const m=panic(sc(x),{apply:true,all:true}).manifest;assert.equal(verifyQuarantine(x.h,m.id).ok,true);
  fs.unlinkSync(f);const target=path.join(x.d,'other.toml');put(target,'[mcp_servers.a]\ncommand="node"\n');fs.symlinkSync(target,f);assert.equal(verifyQuarantine(x.h,m.id).ok,false);
+});
+
+test('CLI fixture static scope and explicit conflicting live flags safely rejected',t=>{
+  const x=fixture(t);const args=["--home",x.h,"--project",x.p];
+  const r=fixtureCli(x.d,"scan",...args,"--json");
+  assert.equal(r.code,0);const j=JSON.parse(r.out);assert.match(j.report.disclaimer,/Static scope/);assert.equal(j.report.items.length,0);
+  const conflict=fixtureCli(x.d,"status","--home",x.h,"--live");assert.equal(conflict.code,2);assert.match(conflict.out,/Choose either/);
 });

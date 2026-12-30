@@ -2,7 +2,7 @@ import test from "node:test"; import assert from "node:assert/strict";
 import * as fs from "node:fs"; import * as os from "node:os"; import * as path from "node:path";
 import { scan, panic, restore, status, renderMarkdown, renderHtml } from "../dist/index.js";
 const FIX = new URL("../examples/fake-home/", import.meta.url).pathname;
-function copyFixture() { const d = fs.mkdtempSync(path.join(os.tmpdir(), "aq-")); fs.cpSync(FIX, d, { recursive: true }); return d; }
+function copyFixture() { const d = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "aq-")); fs.cpSync(FIX, d, { recursive: true }); return d; }
 const scanFix = (home) => scan({ home, project: path.join(home, "project"), platform: "linux", docker: "abc img --privileged -v /:/host\ndef img normal", processes: "123 claude --mcp\n456 unrelated-daemon" });
 test("scan finds AI MCP across agents", () => { const r = scanFix(copyFixture()); const agents = new Set(r.items.filter(i=>i.category==="ai-mcp").map(i=>i.agent)); for (const a of ["Claude Code","Codex","Cursor","Gemini CLI","Windsurf"]) assert.ok(agents.has(a), a); });
 test("overbroad permission critical", () => { const r = scanFix(copyFixture()); assert.ok(r.items.some(i=>i.name==="Bash(python:*)"&&i.risk==="critical")); });
@@ -25,7 +25,7 @@ test("global tool detected", () => { const r = scanFix(copyFixture()); assert.ok
 test("verdict critical exposure", () => { assert.equal(scanFix(copyFixture()).verdict,"CRITICAL-EXPOSURE"); });
 test("secret values never in report", () => { const r = scanFix(copyFixture()); const s=JSON.stringify(r)+renderMarkdown(r)+renderHtml(r); for (const v of ["FAKEVALUE","FAKESECRET","FAKENPMTOKEN","sk-FAKE","ghp_FAKE","FAKETOKEN"]) assert.ok(!s.includes(v), v); });
 test("rotation checklist names credentials", () => { const r = scanFix(copyFixture()); assert.ok(r.rotationChecklist.some(c=>c.includes("OPENAI_API_KEY"))); });
-test("clean home is CLEAN", () => { const d=fs.mkdtempSync(path.join(os.tmpdir(),"aq-")); assert.equal(scan({home:d,project:d,platform:"linux"}).verdict,"CLEAN"); });
+test("clean home is CLEAN", () => { const d=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),"aq-")); assert.equal(scan({home:d,project:d,platform:"linux"}).verdict,"CLEAN"); });
 test("panic dry-run changes nothing", () => { const h=copyFixture(); const before=fs.readFileSync(path.join(h,".ssh/id_ed25519"),"utf8"); const res=panic(scanFix(h),{}); assert.equal(res.dryRun,true); assert.equal(fs.readFileSync(path.join(h,".ssh/id_ed25519"),"utf8"),before); assert.ok(!fs.existsSync(path.join(h,".access-quarantine"))); });
 test("panic apply without all/only refuses", () => { const h=copyFixture(); assert.throws(()=>panic(scanFix(h),{apply:true}),/Refusing/); });
 test("panic apply all quarantines files", () => { const h=copyFixture(); const res=panic(scanFix(h),{apply:true,all:true,now:"2026-12-30T00:00:00Z"}); assert.ok(!fs.existsSync(path.join(h,".ssh/id_ed25519"))); assert.ok(!fs.existsSync(path.join(h,".aws/credentials"))); assert.ok(res.manifest.items.length>10); });

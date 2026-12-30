@@ -19,6 +19,17 @@ Scheduled read-only diffs (cron/launchd/systemd), policy format, CI and
 pre-commit examples: [docs/preventive.md](docs/preventive.md). Updating a
 baseline accepts new grants, so it needs explicit `--force` after diff review.
 
+## Collection scope
+
+CLI inventory is static by default (--no-live): only the nominated roots are
+inspected, not host process/container/cron listings or ambient environment
+overrides. Explicitly opt into those additional host observations with
+scan --live (or another inventory/planning command with --live); names only,
+not command lines. Docker collection is constrained to an explicitly local
+transport rather than an ambient remote context. status, verify and
+restore never collect live data. Fixture tests always use --no-live and
+isolated environment variables.
+
 ## Incident fallback
 
 If something does go wrong, `panic` reversibly quarantines local access paths

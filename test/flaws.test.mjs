@@ -1,13 +1,12 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import * as fs from "node:fs"; import * as os from "node:os"; import * as path from "node:path";
-import { execFileSync } from "node:child_process";
+import { fixtureCli } from "./fixture-cli.mjs";
 import { scan, panic, restore, verifyQuarantine, makeBaseline, saveBaseline, loadBaseline, diffBaseline, loadPolicy, evaluatePolicy, renderMarkdown, renderHtml, usageEvidence, scanSkillContent } from "../dist/index.js";
 const FIX = new URL("../examples/fake-home/", import.meta.url).pathname;
-function copyFixture() { const d = fs.mkdtempSync(path.join(os.tmpdir(), "aq-")); fs.cpSync(FIX, d, { recursive: true }); return d; }
+function copyFixture() { const d = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "aq-")); fs.cpSync(FIX, d, { recursive: true }); return d; }
 const scanFix = (home, extra={}) => scan({ home, project: path.join(home, "project"), platform: "linux", ...extra });
-const cli = (...a) => { try { return { code: 0, out: execFileSync("node", ["dist/cli.js", ...a], { encoding: "utf8", stdio: ["ignore","pipe","pipe"] }) }; }
-  catch (e) { return { code: e.status, out: (e.stdout||"") + (e.stderr||"") }; } };
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "aq-"));
+const cli = (...a) => fixtureCli(process.cwd(),...a);
+const tmp = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "aq-"));
 
 test("P0 symlink quarantine/restore does not chmod target", () => {
   const h = copyFixture(); const target = path.join(h, "real-key");

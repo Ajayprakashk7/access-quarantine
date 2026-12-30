@@ -1,12 +1,11 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import * as fs from "node:fs"; import * as os from "node:os"; import * as path from "node:path";
-import { execFileSync } from "node:child_process";
+import { fixtureCli } from "./fixture-cli.mjs";
 import { scan, panic, restore, verifyQuarantine, renderMarkdown, renderHtml } from "../dist/index.js";
 const FIX = new URL("../examples/fake-home/", import.meta.url).pathname;
-function copyFixture() { const d = fs.mkdtempSync(path.join(os.tmpdir(), "aq-")); fs.cpSync(FIX, d, { recursive: true }); return d; }
+function copyFixture() { const d = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "aq-")); fs.cpSync(FIX, d, { recursive: true }); return d; }
 const scanFix = (home) => scan({ home, project: path.join(home, "project"), platform: "linux" });
-const cli = (cwd, ...a) => { try { return { code: 0, out: execFileSync("node", [path.resolve("dist/cli.js"), ...a], { cwd, encoding: "utf8", stdio: ["ignore","pipe","pipe"] }) }; }
-  catch (e) { return { code: e.status, out: (e.stdout||"") + (e.stderr||"") }; } };
+const cli = fixtureCli;
 
 test("canary secrets raw/base64/url-encoded absent everywhere incl forced failure", () => {
   const h = copyFixture(); const canary = "CANARY-SECRET-7f3a9b2e-do-not-leak";
@@ -29,7 +28,7 @@ test("canary secrets raw/base64/url-encoded absent everywhere incl forced failur
   for (const v of [canary, b64, url]) assert.ok(!surfaces.includes(v), `leaked ${v.slice(0,12)}`);
 });
 test("symlink outside/dangling/dir sentinel unchanged", () => {
-  const h = copyFixture(); const outside = fs.mkdtempSync(path.join(os.tmpdir(), "aq-out-"));
+  const h = copyFixture(); const outside = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "aq-out-"));
   const sentinel = path.join(outside, "sentinel.txt"); fs.writeFileSync(sentinel, "SENTINEL"); fs.chmodSync(sentinel, 0o600);
   fs.rmSync(path.join(h, ".ssh/id_ed25519")); fs.symlinkSync(sentinel, path.join(h, ".ssh/id_ed25519"));
   fs.symlinkSync(path.join(outside, "missing"), path.join(h, ".ssh/id_dangling"));
@@ -42,7 +41,7 @@ test("symlink outside/dangling/dir sentinel unchanged", () => {
   assert.ok(fs.lstatSync(path.join(h, ".ssh/id_dangling")).isSymbolicLink());
 });
 test("relative quarantine in dir-a, restore attempt from dir-b writes nothing", () => {
-  const a = copyFixture(); const b = fs.mkdtempSync(path.join(os.tmpdir(), "aq-b-"));
+  const a = copyFixture(); const b = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "aq-b-"));
   const res = panic(scanFix(a), { apply: true, all: true, now: "2026-12-30T03:00:02Z" });
   const before = fs.readdirSync(b);
   const r = cli(b, "restore", res.manifest.id, "--home", "relative-home");
@@ -56,7 +55,7 @@ test("relative quarantine in dir-a, restore attempt from dir-b writes nothing", 
 });
 test("stable IDs across scans and PWD; concurrent lock + idempotent repeat", () => {
   const h = copyFixture();
-  const ids1 = scanFix(h).items.map(i => i.id);
+  const ids1 = scan({home:h,project:path.join(h,"project"),platform:process.platform,env:{}}).items.map(i=>i.id);
   const out = cli(h, "scan", "--home", ".", "--project", "project", "--no-live", "--json").out;
   const ids2 = JSON.parse(out).report.items.map(i => i.id);
   assert.deepEqual(ids1.sort(), ids2.sort());
