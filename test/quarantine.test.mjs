@@ -39,7 +39,7 @@ test("restore refuses overwrite", () => { const h=copyFixture(); const r=scanFix
 test("detected-only never quarantined", () => { const h=copyFixture(); panic(scanFix(h),{apply:true,all:true,now:"2026-12-30T00:00:08Z"}); assert.ok(fs.existsSync(path.join(h,".env"))); });
 test("markdown report has verdict+checklist", () => { const md=renderMarkdown(scanFix(copyFixture())); assert.ok(md.includes("CRITICAL-EXPOSURE")&&md.includes("Rotation checklist")); });
 test("html report renders", () => { assert.ok(renderHtml(scanFix(copyFixture())).includes("<table>")); });
-test("input hashes present", () => { const r=scanFix(copyFixture()); assert.ok(Object.keys(r.inputHashes).length>5); });
+test("input hashes NOT published (credential fingerprint oracle)", () => { const r=scanFix(copyFixture()); assert.equal(Object.keys(r.inputHashes).length,0); });
 test("ids unique", () => { const r=scanFix(copyFixture()); assert.equal(new Set(r.items.map(i=>i.id)).size,r.items.length); });
 test("unparseable config quarantinable", () => { const h=copyFixture(); fs.writeFileSync(path.join(h,".cursor/mcp.json"),"{bad"); const r=scanFix(h); assert.ok(r.items.some(i=>i.name.includes("unparseable"))); });
 test("codex weakened approval critical", () => { const r=scanFix(copyFixture()); assert.ok(r.items.some(i=>i.agent==="Codex"&&i.risk==="critical")); });
