@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {scan,panic,restore,verifyQuarantine} from '../dist/index.js';
+import {scan,panic,restore,verifyQuarantine,sha256} from '../dist/index.js';
 import {fixtureCli} from './fixture-cli.mjs';
 const tmp=fs.realpathSync(os.tmpdir());
 function fixture(t){
@@ -71,4 +71,13 @@ test('CLI fixture static scope and explicit conflicting live flags safely reject
   const r=fixtureCli(x.d,"scan",...args,"--json");
   assert.equal(r.code,0);const j=JSON.parse(r.out);assert.match(j.report.disclaimer,/Static scope/);assert.equal(j.report.items.length,0);
   const conflict=fixtureCli(x.d,"status","--home",x.h,"--live");assert.equal(conflict.code,2);assert.match(conflict.out,/Choose either/);
+});
+test('directory manifest hash remains compatible with v1.3 flat relative-path format',t=>{
+ const x=fixture(t),dir=path.join(x.h,'.claude/skills/example');
+ put(path.join(dir,'a.txt'),'A');put(path.join(dir,'nested','b.txt'),'B');
+ const oldEntries=[];const walk=(d,rel)=>{for(const name of fs.readdirSync(d).sort()){const p=path.join(d,name),r=rel?rel+'/'+name:name,st=fs.lstatSync(p),kind=st.isDirectory()?'dir':'file';
+  oldEntries.push(JSON.stringify([r,kind,st.mode&0o7777,kind==='dir'?'':sha256(fs.readFileSync(p))]));if(kind==='dir')walk(p,r);
+ }};
+ walk(dir,'');const expected=sha256(oldEntries.join('\n'));const r=sc(x),it=r.items.find(i=>i.category==='ai-skill');
+ const m=panic(r,{apply:true,only:[it.id]}).manifest;assert.equal(m.items[0].originalHash,expected);restore(x.h,m.id);assert.equal(fs.readFileSync(path.join(dir,'nested','b.txt'),'utf8'),'B');
 });

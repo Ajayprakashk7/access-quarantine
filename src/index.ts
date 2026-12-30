@@ -618,18 +618,25 @@ function hashPath(p:string,budget:HashBudget={bytes:0,entries:0,depth:0}):string
   if(++budget.entries>MAX_HASH_ENTRIES)throw new Error("Tree entry limit exceeded.");
   if(k==="symlink"){const link=fs.readlinkSync(p);if(!sameStat(before,safeLstat(p)))throw new Error("Symlink identity changed.");return sha256(JSON.stringify(["symlink",link]));}
   if(k==="file")return hashFile(p,budget);
-  if(++budget.depth>64)throw new Error("Tree nesting limit exceeded.");
+  // Keep v1.3's flat relative-path hash format, so old directory manifests
+  // remain restorable under the stronger bounded/no-follow implementation.
   const entries:string[]=[];
-  try{
-    for(const n of fs.readdirSync(p).sort()){
-      const c=path.join(p,n),cs=safeLstat(c),ck=kindOf(c);
-      const hash=hashPath(c,budget);
+  const walk=(d:string,rel:string,depth:number)=>{
+    if(depth>64)throw new Error("Tree nesting limit exceeded.");
+    const ds=safeLstat(d);
+    for(const n of fs.readdirSync(d).sort()){
+      const c=path.join(d,n),r=rel?`${rel}/${n}`:n,cs=safeLstat(c),ck=kindOf(c);
+      if(ck==="dir"){
+        if(++budget.entries>MAX_HASH_ENTRIES)throw new Error("Tree entry limit exceeded.");
+        entries.push(JSON.stringify([r,ck,cs.mode&0o7777,""]));walk(c,r,depth+1);
+      }else entries.push(JSON.stringify([r,ck,cs.mode&0o7777,hashPath(c,budget)]));
       if(!sameStat(cs,safeLstat(c)))throw new Error("Tree entry changed during hash.");
-      entries.push(JSON.stringify([n,ck,cs.mode&0o7777,hash]));
     }
-    if(!sameStat(before,safeLstat(p)))throw new Error("Directory changed during hash.");
-    return sha256(entries.join("\n"));
-  }finally{budget.depth--;}
+    if(!sameStat(ds,safeLstat(d)))throw new Error("Directory changed during hash.");
+  };
+  walk(p,"",0);
+  if(!sameStat(before,safeLstat(p)))throw new Error("Directory changed during hash.");
+  return sha256(entries.join("\n"));
 }
 function capture(p:string):Capture {
  const before=safeLstat(p),kind=kindOf(p),hash=hashPath(p);
