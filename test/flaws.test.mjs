@@ -39,17 +39,39 @@ test("P0 stable content-bound ids: unchanged stable, config change makes stale i
   const r3 = scanFix(h);
   assert.throws(() => panic(r3, { apply: true, only: [mcp.id] }), /stale/);
 });
-test("P0 Codex whole-file: one item naming all servers; selective restore of shared backup refused", () => {
+test("P0 Codex per-server: distinct stable items; quarantine/restore alpha only, beta+approval_policy preserved", () => {
   const h = copyFixture();
-  fs.writeFileSync(path.join(h, ".codex/config.toml"),
+  const cfg = path.join(h, ".codex/config.toml");
+  fs.writeFileSync(cfg,
     '[mcp_servers.alpha]\ncommand="a"\n[mcp_servers.beta]\ncommand="b"\napproval_policy="never"\n');
-  const r = scanFix(h); const codex = r.items.filter(i => i.location.endsWith(".codex/config.toml"));
-  assert.equal(codex.filter(i=>i.category==="ai-mcp").length, 1);
-  assert.ok(codex[0].name.includes("alpha") && codex[0].name.includes("beta"));
-  const res = panic(r, { apply: true, only: [codex.find(i=>i.category==="ai-mcp").id], now: "2026-12-30T02:00:02Z" });
-  assert.ok(res.manifest.items.length >= 2, "whole-file selection expands to siblings");
-  assert.throws(() => restore(h, res.manifest.id, [res.manifest.items[0].id]), /shares a whole-file backup/);
-  restore(h, res.manifest.id); assert.ok(fs.existsSync(path.join(h, ".codex/config.toml")));
+  const r = scanFix(h);
+  const servers = r.items.filter(i => i.location === cfg && i.category === "ai-mcp");
+  assert.equal(servers.length, 2, "one item per MCP server, not whole-file");
+  const alpha = servers.find(i => i.name === "alpha"), beta = servers.find(i => i.name === "beta");
+  assert.ok(alpha && beta && alpha.id !== beta.id, "distinct alpha/beta items");
+  assert.equal(alpha.action, "strip-toml-sections"); assert.equal(beta.action, "strip-toml-sections");
+  // Stable IDs: rescan of unchanged config yields identical ids.
+  const again = scanFix(h).items.filter(i => i.location === cfg && i.category === "ai-mcp");
+  assert.deepEqual(again.map(i => [i.name, i.id]).sort(), servers.map(i => [i.name, i.id]).sort());
+  // Quarantine alpha only: beta section and approval_policy line survive.
+  const res = panic(r, { apply: true, only: [alpha.id], now: "2026-12-30T02:00:02Z" });
+  assert.deepEqual(res.manifest.items.map(i => i.id), [alpha.id], "no sibling expansion for per-server strip");
+  let text = fs.readFileSync(cfg, "utf8");
+  assert.ok(!text.includes("[mcp_servers.alpha]"), "alpha stripped");
+  assert.ok(text.includes("[mcp_servers.beta]") && text.includes('command="b"'), "beta preserved");
+  assert.ok(text.includes('approval_policy="never"'), "approval_policy preserved");
+  // Selective restore of alpha only: alpha returns once, beta/policy untouched.
+  restore(h, res.manifest.id, [alpha.id]);
+  text = fs.readFileSync(cfg, "utf8");
+  for (const frag of ['[mcp_servers.alpha]', 'command="a"', '[mcp_servers.beta]', 'command="b"', 'approval_policy="never"'])
+    assert.equal(text.split(frag).length - 1, 1, `exactly one ${frag}`);
+  // Strict TOML-ish structure: unique table headers, every non-empty line is a
+  // header or key="value" pair (no mangled/partial lines from strip+restore).
+  const lines = text.split("\n").filter(l => l.trim());
+  const headers = lines.filter(l => l.trim().startsWith("["));
+  assert.equal(new Set(headers).size, headers.length, "no duplicate table headers");
+  for (const l of lines)
+    assert.match(l.trim(), /^(\[[A-Za-z0-9_.-]+\]|[A-Za-z0-9_-]+\s*=\s*".*")$/, `malformed TOML line: ${l}`);
 });
 test("P0 relative --home quarantine + restore round-trip", () => {
   const h = copyFixture(); const rel = path.relative(process.cwd(), h);
