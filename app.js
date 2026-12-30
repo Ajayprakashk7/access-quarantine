@@ -57,6 +57,23 @@ const controls=document.querySelector('.stage-nav');
 controls.hidden=false;
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
 let stageTimeline;
+const specimenDetails={
+ 'MCP shell':'The fixture marks this shell-based MCP configuration critical. Proposed local action: strip the key; separately review running server and issuer access.',
+ 'SSH key':'The fixture identifies an SSH private key as critical. Proposed local action: move the file with restricted permissions; rotate or revoke the key on servers.',
+ 'Agent hook':'The fixture marks PreToolUse as high risk. Proposed local action: strip its config key; separately consider already-running commands.',
+ 'SSH host':'The fixture identifies a configured SSH host as medium risk. Detected only: manually review the host and configuration.',
+ 'Provider grants':'Review the issuer, scope and ownership. Rotate or revoke separately in the provider console; a moved credential is not revocation.',
+ 'Running agents':'Stop authorized running agents by normal documented means. This tool lists processes but never kills them.',
+ 'Local configuration':'Verify a real manifest and restore selected items only if authorized. Hash checks and conflict refusal support local recovery.'
+};
+function inspectSpecimen(title){
+  if(!specimenDetails[title])return;
+  byId('specimen-title').textContent='Selected example — '+title;
+  byId('specimen-detail').textContent=specimenDetails[title];
+  document.querySelectorAll('#report-rows button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.item===title)));
+  if(window.gsap&&!motion.matches)gsap.fromTo('#specimen-detail',{opacity:.35},{opacity:1,duration:.25,overwrite:true,clearProps:'opacity'});
+}
+
 function selectStage(key){
   const info=stages[key];if(!info)return;
   if(stageTimeline)stageTimeline.kill();
@@ -68,15 +85,17 @@ function selectStage(key){
   byId('score-note').textContent=info.summary;
   byId('risk-chart').hidden=!info.chart;
   const rows=info.rows.map(([title,action,risk])=>{
-    const row=document.createElement('div');row.className='row';
+    const row=document.createElement('button');row.type='button';row.className='row inspect-row';row.dataset.item=title;row.setAttribute('aria-pressed','false');row.setAttribute('aria-controls','specimen');row.addEventListener('click',()=>inspectSpecimen(title));
     const left=document.createElement('span'),dot=document.createElement('i');dot.className='dot '+risk;dot.setAttribute('aria-hidden','true');left.append(dot,title);
     const right=document.createElement('span');right.textContent=action;row.append(left,right);return row;
   });
   byId('report-rows').replaceChildren(...rows);
+  inspectSpecimen(info.rows[0][0]);
   byId('report-note').textContent=info.note;
   byId('map-note').textContent=info.map;
   document.querySelector('.topology').dataset.phase=key;
   byId('stage-announcement').textContent=info.title+'. '+info.badge+'. '+info.note;
+  byId('local-outcome').textContent=key==='plan'?'3 proposed local actions · 1 detected only':key==='recover'?'Verify / restore separately':'No action performed';
   if(window.gsap&&!motion.matches){
     stageTimeline=gsap.timeline({defaults:{duration:.32,ease:'power2.out'}});
     stageTimeline.fromTo('.score-line',{opacity:.35,y:5},{opacity:1,y:0,clearProps:'opacity,transform'})
@@ -85,4 +104,5 @@ function selectStage(key){
   }
 }
 controls.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>selectStage(button.dataset.stage)));
+selectStage('scan');
 motion.addEventListener('change',()=>{if(stageTimeline){stageTimeline.progress(1);stageTimeline.kill();stageTimeline=null;}});
