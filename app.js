@@ -71,7 +71,7 @@ function inspectSpecimen(title){
   byId('specimen-title').textContent='Selected example — '+title;
   byId('specimen-detail').textContent=specimenDetails[title];
   document.querySelectorAll('#report-rows button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.item===title)));
-  if(window.gsap&&!motion.matches)gsap.fromTo('#specimen-detail',{opacity:.35},{opacity:1,duration:.25,overwrite:true,clearProps:'opacity'});
+  if(window.gsap&&!motion.matches)gsap.fromTo('#specimen-detail',{y:3},{y:0,duration:.25,overwrite:true,clearProps:'transform'});
 }
 
 function selectStage(key){
@@ -98,8 +98,8 @@ function selectStage(key){
   byId('local-outcome').textContent=key==='plan'?'3 proposed local actions · 1 detected only':key==='recover'?'Verify / restore separately':'No action performed';
   if(window.gsap&&!motion.matches){
     stageTimeline=gsap.timeline({defaults:{duration:.32,ease:'power2.out'}});
-    stageTimeline.fromTo('.score-line',{opacity:.35,y:5},{opacity:1,y:0,clearProps:'opacity,transform'})
-      .fromTo(rows,{opacity:.35,y:6},{opacity:1,y:0,stagger:.045,clearProps:'opacity,transform'},'<.04')
+    stageTimeline.fromTo('.score-line',{y:5},{y:0,clearProps:'transform'})
+      .fromTo(rows,{y:6},{y:0,stagger:.045,clearProps:'transform'},'<.04')
       .fromTo('.map-core',{opacity:.5},{opacity:1,clearProps:'opacity'},'<');
   }
 }
