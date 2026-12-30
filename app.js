@@ -44,19 +44,21 @@ const stages={
     label:'/ DRY-RUN EXAMPLE',badge:'NO CHANGES APPLIED',score:'04',title:'Representative plan items',summary:'Four selected fixture entries, not a complete quarantine plan.',chart:false,
     rows:[['MCP shell','Strip config key','critical'],['SSH key','Move file','critical'],['Agent hook','Strip config key','high'],['SSH host','Detected only','medium']],
     note:'A real dry-run would require explicit review and separate authorization before applying local changes.',
-    map:'Dashed links illustrate planning only; access has not been disconnected.'
+    map:'Highlighted edge is a proposed local action or detected-only item. No grant disconnected.'
   },
   recover:{
     label:'/ MANUAL RECOVERY',badge:'EXTERNAL ACTION REQUIRED',score:'03',title:'Recovery responsibilities',summary:'Illustrative checklist, not proof of recovery.',chart:false,
     rows:[['Provider grants','Rotate / revoke','high'],['Running agents','Stop separately','high'],['Local configuration','Verify / restore','medium']],
     note:'Quarantine reduces local configuration surface. It is not isolation or provider-side revocation.',
-    map:'Manual duties remain after local configuration changes; the diagram does not represent a real network.'
+    map:'Highlighted category indicates a manual responsibility, not an observed or revoked grant.'
   }
 };
 const controls=document.querySelector('.stage-nav');
 controls.hidden=false;
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
 let stageTimeline;
+let activeStage="scan";
+let selectedFinding="MCP shell";
 const specimenDetails={
  'MCP shell':'The fixture marks this shell-based MCP configuration critical. Proposed local action: strip the key; separately review running server and issuer access.',
  'SSH key':'The fixture identifies an SSH private key as critical. Proposed local action: move the file with restricted permissions; rotate or revoke the key on servers.',
@@ -66,16 +68,25 @@ const specimenDetails={
  'Running agents':'Stop authorized running agents by normal documented means. This tool lists processes but never kills them.',
  'Local configuration':'Verify a real manifest and restore selected items only if authorized. Hash checks and conflict refusal support local recovery.'
 };
+const specimenEdges={'MCP shell':'agent','SSH key':'ssh','Agent hook':'agent','SSH host':'ssh','Provider grants':'cloud','Running agents':'agent','Local configuration':'local'};
 function inspectSpecimen(title){
   if(!specimenDetails[title])return;
+  if(activeStage!=='recover')selectedFinding=title;
   byId('specimen-title').textContent='Selected example — '+title;
   byId('specimen-detail').textContent=specimenDetails[title];
+  const edge=specimenEdges[title]; const topology=document.querySelector('.topology');
+  topology.dataset.selected=edge;
+  topology.dataset.phase=activeStage;
+  const state=activeStage==='scan'?'risk observed':activeStage==='plan'?(title==='SSH host'?'detected only · manual review':'proposed local change · not applied'):'manual responsibility · pending';
+  byId('map-status').textContent=title+' · '+state;
+  byId('map-desc').textContent='Illustrative access topology. Highlighted category: '+edge+'. Selected example: '+title+'. '+state+'. This does not indicate a live network or disconnected grant.';
   document.querySelectorAll('#report-rows button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.item===title)));
   if(window.gsap&&!motion.matches)gsap.fromTo('#specimen-detail',{y:3},{y:0,duration:.25,overwrite:true,clearProps:'transform'});
 }
 
 function selectStage(key){
   const info=stages[key];if(!info)return;
+  activeStage=key;
   if(stageTimeline)stageTimeline.kill();
   controls.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.stage===key)));
   byId('stage-label').textContent=info.label;
@@ -90,7 +101,8 @@ function selectStage(key){
     const right=document.createElement('span');right.textContent=action;row.append(left,right);return row;
   });
   byId('report-rows').replaceChildren(...rows);
-  inspectSpecimen(info.rows[0][0]);
+  const recoveryChoice={'MCP shell':'Provider grants','SSH key':'Provider grants','Agent hook':'Running agents','SSH host':'Local configuration'};
+  inspectSpecimen(key==='recover'?recoveryChoice[selectedFinding]:selectedFinding);
   byId('report-note').textContent=info.note;
   byId('map-note').textContent=info.map;
   document.querySelector('.topology').dataset.phase=key;

@@ -20,3 +20,8 @@ item; external grants and running processes remain manual responsibilities.
 Cyera's public AI Guardian interactive narrative and DeepBook's Awwwards
 presentation informed the focus on one explanatory interaction, not their
 visual brands or assets.
+
+The responsive walkthrough now shows findings before the topology on phones,
+preserves the selected finding between scan and dry-run, and highlights the
+corresponding manual responsibility in recovery. The pending issuer/process
+duties remain visible and the diagram never depicts successful revocation.
