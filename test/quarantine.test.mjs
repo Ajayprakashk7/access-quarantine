@@ -47,3 +47,91 @@ test("remote MCP high", () => { const r=scanFix(copyFixture()); assert.ok(r.item
 test("codex skills in .agents/skills", () => { const r=scanFix(copyFixture()); assert.ok(r.items.some(i=>i.name==="codex-skill")); });
 test("devin + copilot MCP inventoried", () => { const r=scanFix(copyFixture()); assert.ok(r.items.some(i=>i.agent==="Devin Desktop")&&r.items.some(i=>i.agent==="VS Code Copilot")); });
 test("cursor hooks + unrestricted permission", () => { const r=scanFix(copyFixture()); assert.ok(r.items.some(i=>i.agent==="Cursor"&&i.category==="ai-hook")); assert.ok(r.items.some(i=>i.agent==="Cursor"&&i.category==="ai-permission")); });
+
+// --- Friday P0 regressions ---
+test("P0 report never leaks MCP command args, URL query/userinfo, process or docker lines", () => {
+  const h = copyFixture();
+  fs.writeFileSync(path.join(h, ".cursor/mcp.json"), JSON.stringify({ mcpServers: {
+    leaky: { command: "/usr/bin/runner", args: ["--api-key", "SECRETARGVALUE1", "--token=SECRETARGVALUE2"] },
+    remote2: { url: "https://user:SECRETUSERINFO@mcp.example.invalid/sse?token=SECRETQUERYVALUE" },
+  } }));
+  const r = scan({ home: h, project: path.join(h, "project"), platform: "linux",
+    processes: "999 claude --api-key SECRETPROCESSVALUE", docker: "abc123 img -e TOKEN=SECRETDOCKERVALUE --privileged" });
+  const s = JSON.stringify(r) + renderMarkdown(r) + renderHtml(r);
+  for (const v of ["SECRETARGVALUE1","SECRETARGVALUE2","SECRETUSERINFO","SECRETQUERYVALUE","SECRETPROCESSVALUE","SECRETDOCKERVALUE","/usr/bin/runner","/sse"])
+    assert.ok(!s.includes(v), v);
+  assert.ok(s.includes("mcp.example.invalid")); assert.ok(r.disclaimer.includes("does NOT revoke"));
+});
+test("P0 selective JSON restore merges per-key, preserves later edits, others stay stripped", () => {
+  const h = copyFixture(); const r = scanFix(h);
+  const res = panic(r, { apply: true, all: true, now: "2026-12-30T01:00:00Z" });
+  const file = path.join(h, ".claude/settings.json");
+  const j = JSON.parse(fs.readFileSync(file, "utf8")); j.laterEdit = { keep: true }; j.mcpServers.newServer = { command: "new" };
+  fs.writeFileSync(file, JSON.stringify(j, null, 2));
+  const gh = res.manifest.items.find(i => i.name === "github" && i.location === file);
+  restore(h, res.manifest.id, [gh.id]);
+  const after = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.ok(after.mcpServers.github); assert.ok(after.mcpServers.newServer); assert.deepEqual(after.laterEdit, { keep: true });
+  assert.ok(!after.mcpServers["shell-pipe"], "unselected server must stay stripped");
+  assert.ok(!after.hooks, "unselected hooks must stay stripped");
+});
+test("P0 selective allowlist restore adds back only its entry", () => {
+  const h = copyFixture(); const res = panic(scanFix(h), { apply: true, all: true, now: "2026-12-30T01:00:01Z" });
+  const file = path.join(h, ".claude/settings.json");
+  const perm = res.manifest.items.find(i => i.name === "Bash(python:*)");
+  restore(h, res.manifest.id, [perm.id]);
+  const after = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.ok(after.permissions.allow.includes("Bash(python:*)")); assert.ok(after.permissions.allow.includes("Bash(ls:*)"));
+  assert.deepEqual(after.mcpServers, {});
+});
+test("P0 restore conflict preserves later edit and fails closed", () => {
+  const h = copyFixture(); const res = panic(scanFix(h), { apply: true, all: true, now: "2026-12-30T01:00:02Z" });
+  const file = path.join(h, ".claude/settings.json");
+  const j = JSON.parse(fs.readFileSync(file, "utf8")); j.permissions.defaultMode = "acceptEdits"; fs.writeFileSync(file, JSON.stringify(j));
+  const dm = res.manifest.items.find(i => i.name === "bypassPermissions");
+  assert.throws(() => restore(h, res.manifest.id, [dm.id]), /Partial restore/);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).permissions.defaultMode, "acceptEdits");
+});
+test("P0 journal+receipt written, private modes, manifest status complete", () => {
+  const h = copyFixture(); const res = panic(scanFix(h), { apply: true, all: true, now: "2026-12-30T01:00:03Z" });
+  const dir = path.join(h, ".access-quarantine/quarantine", res.manifest.id);
+  const journal = JSON.parse(fs.readFileSync(path.join(dir, "journal.json"), "utf8"));
+  assert.equal(journal.phase, "receipt"); assert.equal(res.manifest.status, "complete");
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(path.join(dir, "manifest.json")).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path.join(dir, "journal.json")).mode & 0o777, 0o600);
+  assert.ok(journal.items.every(i => i.originalHash && i.identity));
+});
+test("P0 partial panic is explicit when a file vanishes after scan", () => {
+  const h = copyFixture(); const r = scanFix(h); fs.rmSync(path.join(h, ".ssh/id_ed25519"));
+  const res = panic(r, { apply: true, all: true, now: "2026-12-30T01:00:04Z" });
+  assert.equal(res.manifest.status, "partial");
+  assert.ok(res.manifest.items.some(i => i.status === "failed"));
+  assert.ok(!fs.existsSync(path.join(h, ".aws/credentials")), "independent items still quarantined");
+});
+test("P0 unknown --only id changes nothing", () => {
+  const h = copyFixture(); assert.throws(() => panic(scanFix(h), { apply: true, only: ["nope-1"] }), /Unknown/);
+  assert.ok(fs.existsSync(path.join(h, ".ssh/id_ed25519"))); assert.ok(!fs.existsSync(path.join(h, ".access-quarantine")));
+});
+test("P0 tampered backup restore fails closed, destination untouched", () => {
+  const h = copyFixture(); const r = scanFix(h); const ssh = r.items.find(i => i.category === "ssh-key");
+  const res = panic(r, { apply: true, only: [ssh.id], now: "2026-12-30T01:00:05Z" });
+  fs.appendFileSync(res.manifest.items[0].backup, "tamper");
+  assert.throws(() => restore(h, res.manifest.id), /hash mismatch/);
+  assert.ok(!fs.existsSync(path.join(h, ".ssh/id_ed25519")));
+});
+test("P0 manifest id traversal refused", () => { assert.throws(() => restore(copyFixture(), "../escape"), /Invalid manifest/); });
+test("P0 file permissions preserved through quarantine and restore", () => {
+  const h = copyFixture(); fs.chmodSync(path.join(h, ".aws/credentials"), 0o640);
+  const res = panic(scanFix(h), { apply: true, all: true, now: "2026-12-30T01:00:06Z" });
+  restore(h, res.manifest.id);
+  assert.equal(fs.statSync(path.join(h, ".aws/credentials")).mode & 0o777, 0o640);
+});
+test("P0 symlink quarantined as link, target untouched", () => {
+  const h = copyFixture(); const target = path.join(h, "real-key"); fs.writeFileSync(target, "REAL");
+  fs.rmSync(path.join(h, ".ssh/id_ed25519")); fs.symlinkSync(target, path.join(h, ".ssh/id_ed25519"));
+  const r = scanFix(h); const ssh = r.items.find(i => i.category === "ssh-key");
+  const res = panic(r, { apply: true, only: [ssh.id], now: "2026-12-30T01:00:07Z" });
+  assert.equal(fs.readFileSync(target, "utf8"), "REAL"); assert.ok(fs.lstatSync(res.manifest.items[0].backup).isSymbolicLink());
+  restore(h, res.manifest.id); assert.ok(fs.lstatSync(path.join(h, ".ssh/id_ed25519")).isSymbolicLink());
+});
