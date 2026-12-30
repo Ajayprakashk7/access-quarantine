@@ -59,16 +59,16 @@ function requireDir(p: string | undefined, label: string) {
   if (!st.isDirectory()) throw new Error(`${label} ${p} is not a directory.`);
   return abs;
 }
-function collectLive(): { processes?: string; docker?: string; crontab?: string; cronDirs?: string[] } {
-  const out: any = {};
-  try { out.processes = execFileSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8", timeout: 3000 }); } catch {}
+function collectLive(): { processes?: string; docker?: string; crontab?: string; cronDirs?: string[]; liveGaps: {location:string;reason:string}[] } {
+  const out:{processes?:string;docker?:string;crontab?:string;cronDirs?:string[];liveGaps:{location:string;reason:string}[]}={liveGaps:[]};
+  try { out.processes = execFileSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8", timeout: 3000 }); } catch {out.liveGaps.push({location:"process inventory",reason:"Requested process observation unavailable"});}
   try {
     // Ambient Docker context/host may point to a remote machine.
     const env={...process.env};delete env.DOCKER_HOST;delete env.DOCKER_CONTEXT;
     const local=process.platform==="win32"?"npipe:////./pipe/docker_engine":"unix:///var/run/docker.sock";
     out.docker=execFileSync("docker",["--host",local,"ps","--format","{{.ID}} {{.Image}} {{.Status}}"],{encoding:"utf8",timeout:3000,env});
-  }catch{}
-  try { out.crontab = execFileSync("crontab", ["-l"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); } catch {}
+  }catch{out.liveGaps.push({location:"local Docker inventory",reason:"Requested local daemon observation unavailable"});}
+  try { out.crontab = execFileSync("crontab", ["-l"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); } catch {out.liveGaps.push({location:"installed crontab",reason:"Requested crontab observation unavailable or not installed"});}
   out.cronDirs = ["/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly"].filter(d => fs.existsSync(d));
   return out;
 }
@@ -99,7 +99,9 @@ try {
   if(has("--live")&&!scanCommands.has(cmd))throw new Error("--live is only valid for inventory/planning commands.");
   const liveEnabled=has("--live");
   const doScan=()=>{
-    const r=scan({home,project,env:liveEnabled?process.env:{},...(liveEnabled?collectLive():{})});
+    const {liveGaps,...live}=liveEnabled?collectLive():{liveGaps:[]};
+    const r=scan({home,project,env:liveEnabled?process.env:{},...live});
+    if(liveGaps.length){r.coverageGaps=[...(r.coverageGaps||[]),...liveGaps];if(r.verdict==="CLEAN"||r.verdict==="REVIEW")r.verdict="INCOMPLETE-SCAN";}
     if(!liveEnabled)r.disclaimer+=" Static scope: live processes, containers, installed crontab/system cron and ambient environment overrides were not inspected (use --live explicitly).";
     return r;
   };
@@ -121,15 +123,17 @@ try {
     const pol = policy ? evaluatePolicy(r, policy, new Date(), baseline) : undefined;
     const usage = flag("--transcripts") ? usageEvidence(r, requireDir(flag("--transcripts"), "--transcripts")!) : undefined;
     if (flag("--save-baseline")) {
+      if (r.coverageGaps?.length) throw new Error("Refusing to save baseline from incomplete inspection; review skipped locations first.");
       const b = saveBaseline(r, flag("--save-baseline")!, { force: has("--force") });
       console.log(`Baseline saved to ${flag("--save-baseline")} (${b.items.length} grants, hygiene ${b.hygieneScore}/100, mode 0600 — do not commit it; it contains paths/fingerprints). Diff on a schedule: access-quarantine diff --baseline ${flag("--save-baseline")}`);
     }
     if (flag("--out")) writeReport(flag("--out")!, r);
     const fresh = diff ? diff.newAtOrAbove(threshold) : [];
-    const gateFailed = fresh.length > 0 || (pol ? !pol.compliant : false);
+    const incomplete = (r.coverageGaps?.length ?? 0) > 0;
+    const gateFailed = incomplete || fresh.length > 0 || (pol ? !pol.compliant : false);
     if (cmd === "check") {
       console.log(JSON.stringify({ decision: gateFailed ? "block" : "allow",
-        reason: gateFailed ? `${fresh.length} new/changed grant(s) at/above ${threshold}${pol && !pol.compliant ? `, ${pol.violations.length} policy violation(s)` : ""} — review with access-quarantine diff` : "no new/changed high-risk grants, policy compliant" }));
+        reason: incomplete ? "Inspection coverage incomplete; review skipped locations before proceeding." : gateFailed ? `${fresh.length} new/changed grant(s) at/above ${threshold}${pol && !pol.compliant ? `, ${pol.violations.length} policy violation(s)` : ""} — review with access-quarantine diff` : "no new/changed high-risk grants, policy compliant" }));
       process.exit(gateFailed ? 2 : 0);
     }
     if (has("--json")) {
@@ -149,12 +153,12 @@ try {
         + (usage ? usage.map(u => `- ${u.name}: ${u.mentions} mention(s) — ${u.verdict}`).join("\n") + "\n" : ""));
     }
     if (has("--ci")) {
-      if (gateFailed) { console.error(`CI FAIL: ${fresh.length} new/changed grant(s) at/above ${threshold}: ${fresh.map(f => f.name).join(", ")}${pol && !pol.compliant ? `; ${pol.violations.length} policy violation(s)` : ""}. Review, then update baseline/policy deliberately.`); process.exit(1); }
+      if (gateFailed) { if(incomplete) console.error("CI FAIL: inspection coverage incomplete."); console.error(`CI FAIL: ${fresh.length} new/changed grant(s) at/above ${threshold}: ${fresh.map(f => f.name).join(", ")}${pol && !pol.compliant ? `; ${pol.violations.length} policy violation(s)` : ""}. Review, then update baseline/policy deliberately.`); process.exit(1); }
       if (!has("--json")) console.log("CI PASS: no new/changed grants at/above threshold, policy compliant.");
       process.exit(0);
     }
-    if (cmd === "diff" || cmd === "review") process.exit(pol && !pol.compliant ? 1 : 0);
-    process.exit(flag("--save-baseline") ? 0 : r.verdict === "CRITICAL-EXPOSURE" ? 2 : r.verdict === "HIGH-EXPOSURE" ? 1 : 0);
+    if (cmd === "diff" || cmd === "review") process.exit(incomplete ? 2 : pol && !pol.compliant ? 1 : 0);
+    process.exit(incomplete ? 2 : flag("--save-baseline") ? 0 : r.verdict === "CRITICAL-EXPOSURE" ? 2 : r.verdict === "HIGH-EXPOSURE" ? 1 : 0);
   } else if (cmd === "panic") {
     if (positional.length) throw new Error(`Unexpected argument(s): ${positional.join(" ")}`);
     if (has("--all") && only.length) throw new Error("Use either --all or --only <id>, not both.");
@@ -165,6 +169,8 @@ try {
       ? `DRY RUN — nothing changed. ${res.planned.length} item(s) would be quarantined:\n` + res.planned.map(i => `  ${i.id} [${i.risk}] ${i.category} ${i.name} (${i.location})`).join("\n") + `\nRe-run with --apply --all, or --apply --only <id> per item. Ids are bound to exact file content; if config changes, re-scan.`
       : `Panic ${res.manifest.status}: ${res.manifest.items.filter(i => i.status === "quarantined").length}/${res.manifest.items.length} quarantined. Manifest: ${res.manifest.id}\nVerify: access-quarantine verify ${res.manifest.id}\nRestore: access-quarantine restore ${res.manifest.id} [--only <id>]\nNote: moved/stripped config does not revoke provider grants or stop running processes — work the rotation checklist.`);
     if(!liveEnabled)console.log("Static scope: live host and ambient environment overrides not inspected.");
+    if(r.coverageGaps?.length)console.log("Inspection coverage incomplete: "+r.coverageGaps.length+" gap(s). Review the scan report locally before any action.");
+    if (res.dryRun) for(const warning of res.manifest.audit.filter(a=>a.includes("overlapping move refused"))) console.log(warning);
     if (flag("--out")) writeReport(flag("--out")!, r);
     if (!res.dryRun && res.manifest.status !== "complete") process.exit(2);
   } else if (cmd === "restore" || cmd === "verify") {

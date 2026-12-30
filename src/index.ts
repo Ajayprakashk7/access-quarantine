@@ -11,13 +11,17 @@ export interface Item {
   risk: Risk; score: number; action: Action; detail: string;
   credentialNames: string[]; jsonKeys?: string[]; jsonPath?: string[]; manual?: string;
   lastModified?: string; staleHint?: string;
+  selectorHash?: string; identityHash?: string;
+  scopeIncludes?: string[]; coveredBy?: string[];
 }
 export const DISCLAIMER = "Quarantine moves or strips local configuration only. It does NOT revoke provider-side grants or credentials, and does NOT stop already-running processes or containers. Rotate/revoke credentials at each provider and stop running processes separately.";
 export interface ScanOptions { home?: string; project?: string; platform?: string; processes?: string; docker?: string; crontab?: string; cronDirs?: string[]; env?: Record<string, string | undefined>; }
+export interface CoverageGap { location: string; reason: string; }
 export interface Report {
   generatedAt: string; home: string; project: string; verdict: string;
   counts: Record<string, number>; riskCounts: Record<Risk, number>; hygieneScore: number;
   items: Item[]; rotationChecklist: string[]; inputHashes: Record<string, string>; disclaimer: string;
+  coverageGaps?: CoverageGap[];
 }
 export type ItemStatus = "planned" | "quarantined" | "failed" | "restored" | "restore-failed" | "skipped";
 export interface ManifestItem extends Item {
@@ -30,7 +34,7 @@ export interface Manifest { id: string; createdAt: string; home: string; project
 
 const SECRET_NAME = /(^|[_-])(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL|AUTH|PRIVATE|SESSION|COOKIE|BEARER|DSN)([_-]|$)|apiKey|accessToken|clientSecret|privateKey|DATABASE_URL|REDIS_URL|CONNECTION_STRING|WEBHOOK_URL|MNEMONIC/i;
 /** Strip control characters (report/log injection via filenames, server names, hosts). */
-export const sanitizeText = (s: string) => String(s).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+export const sanitizeText = (s: string) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
 /** Scrub anything secret-bearing from free text before it can reach a report/audit line. */
 export function redactText(s: string): string {
   return sanitizeText(s)
@@ -39,9 +43,15 @@ export function redactText(s: string): string {
     .replace(/\b(authorization|cookie|x-api-key)\s*:\s*\S+(?:\s+\S+)?/gi, "$1: [redacted]")
     .replace(/((?:--?[A-Za-z0-9_-]*(?:key|token|secret|password|passwd|pwd|credential|auth)[A-Za-z0-9_-]*)(?:=|\s+))(?:"[^"]*"|'[^']*'|\S+)/gi, "$1[redacted]")
     .replace(/\b([A-Za-z][A-Za-z0-9_-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_-]*)\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/gi, "$1=[redacted]")
-    .replace(/\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|glpat-[A-Za-z0-9_-]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|AKIA[A-Z0-9]{12,}|AIza[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})\b/g, "[redacted]")
+    .replace(/(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|glpat-[A-Za-z0-9_-]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|AKIA[A-Z0-9]{12,}|AIza[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}|npm_[A-Za-z0-9]{20,})/g, "[redacted]")
     .replace(/\b[A-Za-z0-9+/=_-]{40,}\b/g, "[redacted]");
 }
+// Exact operational paths must not be transformed into display strings.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/;
+const secretShaped = (value: string) => redactText(value) !== sanitizeText(value);
+const hiddenIdentifier = (value: string) => CONTROL.test(value) || secretShaped(value);
+const hiddenPath = (value: string) => CONTROL.test(value) || value.split(/[\\/]/).some(secretShaped);
+const displayLocation = (value: string): string => hiddenPath(value) ? "[location redacted; review locally]" : value;
 const safeLabel = (s: string) => { const b = path.basename(String(s).trim().split(/\s+/)[0] || ""); return /^[A-Za-z0-9._-]{1,64}$/.test(b) ? b : "[redacted]"; };
 /** Names only: command basename or URL scheme+host. Args, paths, query and userinfo never surface. */
 function transportLabel(cfg: any): string {
@@ -66,6 +76,7 @@ function assertNoSymlinkAncestors(p: string) {
 }
 function safeLstat(p:string) { assertNoSymlinkAncestors(p); return fs.lstatSync(p); }
 const exists = (p: string) => { try { safeLstat(p); return true; } catch { return false; } };
+function presentOrThrow(p:string){try{safeLstat(p);return true;}catch(e:any){if(e?.code==="ENOENT")return false;throw e;}}
 const isDir = (p: string) => { try { return safeLstat(p).isDirectory(); } catch { return false; } };
 const isLink = (p: string) => { try { return safeLstat(p).isSymbolicLink(); } catch { return false; } };
 const MAX_READ = 2 * 1024 * 1024;
@@ -94,13 +105,46 @@ const list = (p: string) => { try { if(isLink(p)||!isDir(p))return [] as string[
 function item(category: string, agent: string, name: string, location: string, risk: Risk, action: Action, detail: string, credentialNames: string[] = [], jsonKeys?: string[], manual?: string): Item {
   const score = { critical: 40, high: 25, medium: 12, low: 4 }[risk];
   // Provisional id; scan() assigns stable content-derived ids after dedupe.
-  return { id: category, category, agent: sanitizeText(agent), name: redactText(name) || "[unnamed]", location, risk, score, action, detail: redactText(detail), credentialNames: [...new Set(credentialNames.filter(n => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(n)))].sort(), jsonKeys, manual: manual ? redactText(manual) : manual };
+  const hiddenLoc = hiddenPath(location);
+  const hiddenKeys = jsonKeys?.some(hiddenIdentifier);
+  const hidden = hiddenLoc || hiddenKeys;
+  const identityHash = hidden ? sha256(JSON.stringify([location, jsonKeys || []])) : undefined;
+  return { id: category, category, agent: redactText(agent), name: redactText(name) || "[unnamed]",
+    location: hiddenLoc ? displayLocation(location) : location, risk, score,
+    action: hidden ? "detected-only" : action, detail: redactText(detail),
+    credentialNames: [...new Set(credentialNames.filter(n => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(n) && !hiddenIdentifier(n)))].sort(),
+    jsonKeys: hidden ? undefined : jsonKeys, identityHash,
+    manual: hidden ? "Identifier or path redacted for privacy; review and act manually in the original configuration." : manual ? redactText(manual) : manual };
 }
+function setJsonPath(it: Item, jp: string[]): void {
+  if (it.action === "detected-only" || jp.some(hiddenIdentifier)) {
+    it.action = "detected-only";
+    it.identityHash = sha256(JSON.stringify([it.identityHash || "", jp]));
+    delete it.jsonKeys;
+    delete it.jsonPath;
+    it.manual = "Identifier or path redacted for privacy; review and act manually in the original configuration.";
+  } else it.jsonPath = jp;
+}
+const isPermissionAllowPath = (jp: string[]) => (jp.length === 2 && jp[0] === "permissions" && jp[1] === "allow") || (jp.length === 1 && jp[0] === "allow");
+const permissionSelectorMatches = (x: unknown, it: Item): boolean => {
+  if (typeof x !== "string") return false;
+  if (!it.selectorHash) throw new Error("Legacy permission selector lacks an exact digest; manual recovery from private backup required.");
+  if (!/^[a-f0-9]{64}$/.test(it.selectorHash)) throw new Error("Invalid permission selector digest.");
+  return sha256(x) === it.selectorHash;
+};
+const permissionArray = (j:any,jp:string[])=>{
+  if(!isObj(j))throw new Error("Configuration is not an object; review locally.");
+  if(jp.length!==1&&Object.hasOwn(j,"permissions")&&!isObj(j.permissions))throw new Error("Permissions ancestor changed type; review locally.");
+  const target=jp.length===1?j:j.permissions;
+  if(!target||!Object.hasOwn(target,"allow"))return [];
+  if(!Array.isArray(target.allow))throw new Error("Permission allowlist changed type; review locally.");
+  return target.allow;
+};
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /** Parse JSON, tolerating BOM and JSONC (comments/trailing commas) for inventory.
  *  jsonc=true means strip-rewrite would destroy comments: quarantine whole file instead. */
-function parseJsonDetailed(p: string): { value: any; jsonc: boolean } | null {
-  const raw = readSafe(p); if (raw === null) return null;
+function parseJsonDetailed(p: string, reader: (p:string)=>string|null = readSafe): { value: any; jsonc: boolean } | null {
+  const raw = reader(p); if (raw === null) return null;
   const text = raw.replace(/^\uFEFF/, "");
   try { return { value: JSON.parse(text), jsonc: false }; } catch {}
   const stripped = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/,\s*([}\]])/g, "$1");
@@ -131,11 +175,11 @@ function mcpRisk(cfg: any): Risk {
   return "medium";
 }
 const isObj = (v: any) => !!v && typeof v === "object" && !Array.isArray(v);
-function scanMcpJson(items: Item[], file: string, agent: string, label: string) {
-  if (!exists(file)) return;
-  if (isLink(file)) { items.push(item("ai-config", agent, `${label} (symlink)`, file, "high", "quarantine-file", "Config is a symlink; target is never read. Quarantine moves the link itself.")); return; }
-  const parsed = parseJsonDetailed(file);
-  if (!parsed || !isObj(parsed.value)) { items.push(item("ai-config", agent, `${label} (unparseable)`, file, "medium", "quarantine-file", "Config exists but is not valid JSON (or is oversized/non-regular); quarantine moves the whole file.")); return; }
+function scanMcpJsonFile(items: Item[], file: string, agent: string, label: string, probe: CoverageProbe) {
+  if (!probe.exists(file)) return;
+  if (probe.isLink(file)) { items.push(item("ai-config", agent, `${label} (symlink)`, file, "high", "quarantine-file", "Config is a symlink; target is never read. Quarantine moves the link itself.")); return; }
+  const parsed = parseJsonDetailed(file, p => probe.read(p));
+  if (!parsed || !isObj(parsed.value)) { probe.add(file,"JSON configuration could not be parsed"); items.push(item("ai-config", agent, `${label} (unparseable)`, file, "medium", "quarantine-file", "Config exists but is not valid JSON (or is oversized/non-regular); quarantine moves the whole file.")); return; }
   const j = parsed.value;
   if (parsed.jsonc) { items.push(item("ai-config", agent, `${label} (JSONC)`, file, "high", "quarantine-file", "Config uses comments/trailing commas (JSONC); key-strip would destroy comments, so quarantine moves the whole file.")); return; }
   const containers: [string[], any][] = [];
@@ -148,28 +192,33 @@ function scanMcpJson(items: Item[], file: string, agent: string, label: string) 
     const it = item("ai-mcp", agent, name, file, mcpRisk(cfg), "strip-json-keys",
       `MCP server via ${transportLabel(cfg)}. Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.`,
       envNamesFromObject(cfg), [[...prefix, name].join(".")]);
-    it.jsonPath = [...prefix, name]; items.push(it);
+    setJsonPath(it, [...prefix, name]); items.push(it);
   }
-  const perms: string[] = Array.isArray(j.permissions?.allow) ? j.permissions.allow : Array.isArray(j.allow) ? j.allow : [];
-  for (const p of perms) if (typeof p === "string" && OVERBROAD.some(r => r.test(p)))
-    { const it = item("ai-permission", agent, p, file, "critical", "strip-json-keys", "Overbroad permission allowlist entry: equivalent to arbitrary code execution.", [], ["permissions.allow"]); it.jsonPath = ["permissions", "allow"]; items.push(it); }
+  for (const [jp, perms] of [
+    [["permissions", "allow"], j?.permissions?.allow], [["allow"], j.allow],
+  ] as [string[], unknown][]) if (Array.isArray(perms)) for (const p of perms) if (typeof p === "string" && OVERBROAD.some(r => r.test(p))) {
+    const it = item("ai-permission", agent, p, file, "critical", "strip-json-keys", "Overbroad permission allowlist entry: equivalent to arbitrary code execution.", [], [jp.join(".")]);
+    setJsonPath(it, jp);
+    it.selectorHash = sha256(p);
+    items.push(it);
+  }
   if (isObj(j.hooks) && Object.keys(j.hooks).length)
-    { const it = item("ai-hook", agent, Object.keys(j.hooks).join(", "), file, "high", "strip-json-keys", "Hooks run shell commands automatically on agent events.", envNamesFromObject(j.hooks), ["hooks"]); it.jsonPath = ["hooks"]; items.push(it); }
+    { const it = item("ai-hook", agent, Object.keys(j.hooks).join(", "), file, "high", "strip-json-keys", "Hooks run shell commands automatically on agent events.", envNamesFromObject(j.hooks), ["hooks"]); setJsonPath(it, ["hooks"]); items.push(it); }
   if (j.permissions?.defaultMode === "bypassPermissions")
-    { const it = item("ai-permission", agent, "bypassPermissions", file, "critical", "strip-json-keys", "Permission prompts bypassed entirely.", [], ["permissions.defaultMode"]); it.jsonPath = ["permissions", "defaultMode"]; items.push(it); }
+    { const it = item("ai-permission", agent, "bypassPermissions", file, "critical", "strip-json-keys", "Permission prompts bypassed entirely.", [], ["permissions.defaultMode"]); setJsonPath(it, ["permissions", "defaultMode"]); items.push(it); }
 }
 const SKIP_DIR_ENTRIES = new Set([".DS_Store", ".gitkeep", ".git", "README.md", "Thumbs.db", "desktop.ini"]);
-function scanDirItems(items: Item[], dir: string, category: string, agent: string, risk: Risk, detail: string, filter?: (name: string) => boolean) {
-  if (exists(dir) && (isLink(dir) || !isDir(dir))) {
+function scanDirItemsFile(items: Item[], dir: string, category: string, agent: string, risk: Risk, detail: string, probe: CoverageProbe, filter?: (name: string) => boolean) {
+  if (probe.exists(dir) && (probe.isLink(dir) || !probe.isDir(dir))) {
     items.push(item(category, agent, `${path.basename(dir)} (symlink/unreadable root)`, dir, "high", "quarantine-file",
       "Access root is a symlink or unreadable; contents were NOT scanned, so absence here is not evidence of safety. Quarantine moves the link."));
     return;
   }
-  for (const name of list(dir)) {
+  for (const name of probe.list(dir)) {
     if (SKIP_DIR_ENTRIES.has(name) || name.startsWith(".")) continue;
     if (filter && !filter(name)) continue;
     const p = path.join(dir, name);
-    items.push(item(category, agent, name, p, risk, isDir(p) ? "quarantine-dir" : "quarantine-file", detail));
+    items.push(item(category, agent, name, p, risk, probe.isDir(p) ? "quarantine-dir" : "quarantine-file", detail));
   }
 }
 
@@ -214,10 +263,77 @@ export function extractTomlServer(text: string, name: string): string | null {
   return secs.length ? secs.flatMap(s => s.lines).join("\n") : null;
 }
 
+
+// Missing optional locations are normal; an existing location which cannot
+// be inspected must never count as clean. Record the reason without secrets.
+class CoverageProbe {
+  readonly gaps = new Map<string,CoverageGap>();
+  constructor(private roots: string[]) {}
+  add(location: string, reason: string) {
+    const key = JSON.stringify([location, reason]);
+    if (!this.gaps.has(key) && this.gaps.size < 10000)
+      this.gaps.set(key, {location: displayLocation(location), reason});
+    else if (this.gaps.size === 10000 && !this.gaps.has("coverage-cap"))
+      this.gaps.set("coverage-cap", {location: "[additional locations omitted]", reason: "Coverage gap reporting limit reached"});
+  }
+  stat(p:string):fs.Stats|undefined {
+    const abs=path.resolve(p);
+    try{
+      const st=safeLstat(abs);
+      if(st.isSymbolicLink())this.add(p,"Symlink target not inspected");
+      return st;
+    }catch(e:any){
+      if(e?.code!=="ENOENT")this.add(abs,"Location inaccessible or unsafe symlink/non-directory ancestor");
+      return undefined;
+    }
+  }
+  exists(p: string) { return !!this.stat(p); }
+  isLink(p: string) {
+    const st = this.stat(p); if (st?.isSymbolicLink()) { this.add(p, "Symlink target not inspected"); return true; }
+    return false;
+  }
+  isDir(p: string) {
+    const st = this.stat(p);
+    if (st?.isSymbolicLink()) this.add(p, "Symlink target not inspected");
+    return !!st?.isDirectory();
+  }
+  read(p: string, max = MAX_READ): string|null {
+    const st = this.stat(p); if (!st) return null;
+    if (!st.isFile() || st.size > max) { this.add(p, st.isSymbolicLink() ? "Symlink target not inspected" : st.size > max ? "File exceeds inspection size limit" : "Non-regular file not inspected"); return null; }
+    const out = readSafe(p, max);
+    if (out === null) this.add(p, "File unreadable, changed, or exceeds inspection limit");
+    return out;
+  }
+  list(p: string): string[] {
+    const st = this.stat(p); if (!st) return [];
+    if (!st.isDirectory()) { this.add(p, "Directory unreadable or symlink; contents not inspected"); return []; }
+    try {
+      const entries = fs.readdirSync(p).sort();
+      if (entries.length > 10000) this.add(p, "Directory enumeration exceeds 10000 entries; coverage truncated");
+      return entries.slice(0,10000);
+    } catch { this.add(p, "Directory enumeration failed"); return []; }
+  }
+}
+function annotateScopes(items: Item[]): void {
+  for (const it of items) { delete it.scopeIncludes; delete it.coveredBy; }
+  const directories = new Map<string, Item[]>();
+  for (const it of items) if (it.action === "quarantine-dir")
+    directories.set(it.location, [...(directories.get(it.location) || []), it]);
+  for (const it of items) if (path.isAbsolute(it.location)) {
+    for (let ancestor = path.dirname(it.location); ancestor !== it.location; ancestor = path.dirname(ancestor)) {
+      for (const parent of directories.get(ancestor) || []) {
+        (parent.scopeIncludes ??= []).push(it.id);
+        (it.coveredBy ??= []).push(parent.id);
+      }
+      if (path.dirname(ancestor) === ancestor) break;
+    }
+  }
+}
 export function scan(opts: ScanOptions = {}): Report {
   // Absolute roots always: relative --home/--project must quarantine AND restore.
   const home = path.resolve(opts.home || os.homedir());
   const project = path.resolve(opts.project || process.cwd());
+  if (hiddenPath(home) || hiddenPath(project)) throw new Error("Scan root contains a privacy-sensitive identifier or control character; refusing to persist it.");
   const platform = opts.platform || process.platform;
   for (const root of [home,project]) {
     assertNoSymlinkAncestors(root);
@@ -225,6 +341,15 @@ export function scan(opts: ScanOptions = {}): Report {
     if (!st.isDirectory() || st.isSymbolicLink()) throw new Error("Scan root must be a real directory; refusing symlink root.");
   }
 
+  const probe = new CoverageProbe([home, project]);
+  const exists = (p:string) => probe.exists(p);
+  const isDir = (p:string) => probe.isDir(p);
+  const isLink = (p:string) => probe.isLink(p);
+  const list = (p:string) => probe.list(p);
+  const read = (p:string) => probe.read(p) ?? "";
+  const parseJson = (p:string) => { const parsed=parseJsonDetailed(p, f => probe.read(f)); if(!parsed && probe.exists(p)) probe.add(p,"JSON configuration could not be parsed"); return parsed?.value ?? null; };
+  const scanMcpJson = (items:Item[],file:string,agent:string,label:string) => scanMcpJsonFile(items,file,agent,label,probe);
+  const scanDirItems = (items:Item[],dir:string,category:string,agent:string,risk:Risk,detail:string,filter?:(name:string)=>boolean) => scanDirItemsFile(items,dir,category,agent,risk,detail,probe,filter);
   const items: Item[] = []; const hashes: Record<string, string> = {};
   const H = (...p: string[]) => path.join(home, ...p);
   const P = (...p: string[]) => path.join(project, ...p);
@@ -254,7 +379,9 @@ export function scan(opts: ScanOptions = {}): Report {
   const scanCodex = (codex: string, agent: string) => {
     if (!exists(codex)) return;
     if (isLink(codex)) { items.push(item("ai-config", agent, "config.toml (symlink)", codex, "high", "quarantine-file", "Codex config is a symlink; target never read. Quarantine moves the link.")); return; }
-    const text = read(codex).split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+    const full = probe.read(codex);
+    if (full === null) { items.push(item("ai-config", agent, "config.toml (not inspected)", codex, "high", "detected-only", "Config contents were not inspected; review locally.")); return; }
+    const text = full.split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
     const { names: servers, ambiguous } = tomlServerNames(text);
     const credNames = [...text.matchAll(/(?:env_key|bearer_token_env_var)\s*=\s*"([A-Za-z_][A-Za-z0-9_]*)"/g)].map(m => m[1]);
     if (ambiguous) {
@@ -266,7 +393,7 @@ export function scan(opts: ScanOptions = {}): Report {
       const it = item("ai-mcp", agent, name, codex, remote || credNames.length ? "high" : "medium", "strip-toml-sections",
         `Codex MCP server (${remote ? "remote HTTP" : "local stdio"} transport). Quarantine strips only this server's TOML sections, preserving unrelated config.`,
         credNames, [`mcp_servers.${name}`]);
-      it.jsonPath = ["mcp_servers", name]; items.push(it);
+      setJsonPath(it, ["mcp_servers", name]); items.push(it);
     }
     if (/approval_policy\s*=\s*"never"|sandbox_mode\s*=\s*"danger-full-access"|network_access\s*=\s*true/.test(text))
       items.push(item("ai-permission", agent, "approval/sandbox/network weakened (whole config.toml)", codex, "critical", "quarantine-file", "Codex approval, sandbox or network restrictions weakened. Whole-file quarantine/restore also affects every MCP server in this file."));
@@ -311,6 +438,7 @@ export function scan(opts: ScanOptions = {}): Report {
        H(".var", "app", "com.brave.Browser", "config", "BraveSoftware", "Brave-Browser")];
   const BROAD_PERMS = new Set(["<all_urls>", "*://*/*", "http://*/*", "https://*/*", "cookies", "webRequest", "webRequestBlocking", "debugger", "nativeMessaging", "tabs", "history", "clipboardRead"]);
   for (const base of chromeBases) for (const profile of list(base)) {
+    if (!isDir(path.join(base, profile))) continue;
     if (/^(System Profile|Guest Profile|CertificateRevocation|OriginTrials|SSLErrorAssistant)$/.test(profile)) continue;
     const extDir = path.join(base, profile, "Extensions");
     // Enabled state from profile Preferences (extensions.settings.<id>.state: 1=enabled,0=disabled)
@@ -334,7 +462,7 @@ export function scan(opts: ScanOptions = {}): Report {
     }
   }
   const ffBase = platform === "darwin" ? H("Library", "Application Support", "Firefox", "Profiles") : platform === "win32" ? H("AppData", "Roaming", "Mozilla", "Firefox", "Profiles") : H(".mozilla", "firefox");
-  for (const profile of list(ffBase)) { const extDir = path.join(ffBase, profile, "extensions");
+  for (const profile of list(ffBase)) { if (!isDir(path.join(ffBase,profile))) continue; const extDir = path.join(ffBase, profile, "extensions");
     const ffPrefs = parseJson(path.join(ffBase, profile, "extensions.json"));
     const ffState = new Map<string, boolean>();
     if (Array.isArray(ffPrefs?.addons)) for (const a of ffPrefs.addons) if (a?.id) ffState.set(String(a.id), a.active !== false && a.visible !== false);
@@ -361,7 +489,7 @@ export function scan(opts: ScanOptions = {}): Report {
   }
 
   // --- Cloud CLI credentials (names only; empty dirs are NOT critical) ---
-  const dirHasFiles = (d: string, depth = 0): boolean => depth > 3 ? false : list(d).some(n => { const c = path.join(d, n); return isDir(c) ? dirHasFiles(c, depth + 1) : true; });
+  const dirHasFiles = (d: string, depth = 0): boolean => depth > 3 ? (probe.add(d, "Credential cache traversal exceeded depth limit"), false) : list(d).some(n => { const c = path.join(d, n); return isDir(c) ? dirHasFiles(c, depth + 1) : true; });
   const awsCred = H(".aws", "credentials");
   if (exists(awsCred) && read(awsCred).trim()) { const profiles = [...read(awsCred).matchAll(/^\[(.+)\]/gm)].map(m => m[1]); items.push(item("cloud-profile", "AWS", profiles.join(", ") || "default", awsCred, "critical", "quarantine-file", "AWS credentials file present (values never read into report). Quarantine moves it; rotate keys in IAM.")); }
   const awsConfig = H(".aws", "config");
@@ -514,25 +642,28 @@ export function scan(opts: ScanOptions = {}): Report {
   // double-quarantine), keeping the highest-risk copy.
   const deduped = new Map<string, Item>();
   for (const it of items) {
-    const k = [it.category, it.agent, it.name, it.location, it.action, (it.jsonPath || []).join("/")].join("|");
+    const k = JSON.stringify([it.category,it.agent,it.name,it.location,it.action,it.jsonPath || [],it.selectorHash || "",it.identityHash || ""]);
     const prev = deduped.get(k);
     if (!prev || RISK_RANK[it.risk] > RISK_RANK[prev.risk]) deduped.set(k, it);
   }
   items.length = 0; items.push(...deduped.values());
   // Skill/plugin content scan before counting.
-  for (const it of items) if ((it.category === "ai-skill" || it.category === "ai-plugin") && isDir(it.location)) {
+  for (const it of items) if ((it.category === "ai-skill" || it.category === "ai-plugin") && path.isAbsolute(it.location) && isDir(it.location)) {
     const s = scanSkillContent(it.location);
+    if (s.truncated) probe.add(it.location, "Skill/plugin content inspection incomplete (read, traversal or size limit)");
     if (s.findings.length) { it.detail = redactText(`${it.detail} Content risk scan: ${s.findings.join("; ")}.`);
       if (RISK_RANK[s.risk] > RISK_RANK[it.risk]) { it.risk = s.risk; it.score = { critical: 40, high: 25, medium: 12, low: 4 }[s.risk]; } }
   }
   // Hash-bound identities for quarantinable entries. Unhashable/unsafe paths
   // remain visible but cannot be automatically quarantined.
   for (const it of items) {
+    if(it.action!=="detected-only"&&(!path.isAbsolute(it.location)||![home,project].some(r=>within(r,it.location)))) {it.action="detected-only";it.manual="Location outside nominated roots; review manually.";probe.add(it.location,"Location outside nominated roots; automatic quarantine refused.");}
     if (it.action!=="detected-only") {
       try { it.id=itemIdentity(it,capture(it.location)); }
-      catch { it.action="detected-only";it.detail+=" Exact local content identity unavailable; automatic quarantine refused.";it.manual="Inspect this location manually, only if authorized.";it.id=itemIdentity(it); }
+      catch { probe.add(it.location,"Exact content identity unavailable or unsafe"); it.action="detected-only";it.detail+=" Exact local content identity unavailable; automatic quarantine refused.";it.manual="Inspect this location manually, only if authorized.";it.id=itemIdentity(it); }
     } else it.id=itemIdentity(it);
   }
+  annotateScopes(items);
   const riskCounts: Record<Risk, number> = { critical: 0, high: 0, medium: 0, low: 0 };
   const counts: Record<string, number> = {};
   for (const it of items) { riskCounts[it.risk]++; counts[it.category] = (counts[it.category] || 0) + 1; }
@@ -547,15 +678,15 @@ export function scan(opts: ScanOptions = {}): Report {
   ];
   const nowMs = Date.now();
   for (const it of items) {
-    try { const st = safeLstat(it.location); it.lastModified = st.mtime.toISOString();
+    try { if(!path.isAbsolute(it.location))continue; const st = safeLstat(it.location); it.lastModified = st.mtime.toISOString();
       const ageDays = Math.floor((nowMs - st.mtimeMs) / 86400000);
       if (ageDays >= 180) it.staleHint = `not modified in ${ageDays} days (mtime evidence only — not proof of non-use; review before removing)`;
     } catch {}
   }
-  const finalVerdict = riskCounts.critical ? "CRITICAL-EXPOSURE" : riskCounts.high ? "HIGH-EXPOSURE" : items.length ? "REVIEW" : "CLEAN";
+  const finalVerdict = riskCounts.critical ? "CRITICAL-EXPOSURE" : riskCounts.high ? "HIGH-EXPOSURE" : probe.gaps.size ? "INCOMPLETE-SCAN" : items.length ? "REVIEW" : "CLEAN";
   // inputHashes intentionally empty: publishing SHA-256 of credential files is a
   // fingerprint/guessing oracle. Hashes live only in the private manifest.
-  return { generatedAt: new Date().toISOString(), home, project, verdict: finalVerdict, counts, riskCounts, hygieneScore: hygieneScore(riskCounts), items, rotationChecklist, inputHashes: hashes, disclaimer: DISCLAIMER };
+  return { generatedAt: new Date().toISOString(), home, project, verdict: finalVerdict, counts, riskCounts, hygieneScore: hygieneScore(riskCounts), items, rotationChecklist, inputHashes: hashes, disclaimer: DISCLAIMER, coverageGaps: [...probe.gaps.values()] };
 }
 
 export function quarantineDir(home: string) { return path.join(home, ".access-quarantine", "quarantine"); }
@@ -699,12 +830,16 @@ function assertSafeJsonPath(jp: string[]) {
 function getPath(j: any, jp: string[]): unknown { let cur = j; for (const s of jp) { if (!isObj(cur) && !Array.isArray(cur)) return undefined; cur = cur[s]; } return cur; }
 function extractFragment(j: any, it: Item): unknown {
   const jp = jsonPathOf(it); assertSafeJsonPath(jp);
-  if (jp.join("/") === "permissions/allow") return (Array.isArray(j?.permissions?.allow) ? j.permissions.allow : []).filter((x: string) => x === it.name);
+  if (isPermissionAllowPath(jp)) return permissionArray(j,jp).filter((x: unknown) => permissionSelectorMatches(x,it));
   return getPath(j, jp);
 }
 function stripFragment(j: any, it: Item) {
   const jp = jsonPathOf(it); assertSafeJsonPath(jp);
-  if (jp.join("/") === "permissions/allow") { if (isObj(j.permissions)) j.permissions.allow = (j.permissions.allow || []).filter((x: string) => x !== it.name); return; }
+  if (isPermissionAllowPath(jp)) {
+    const target = jp.length === 1 ? j : j.permissions;
+    if (isObj(target) && Array.isArray(target.allow)) target.allow = target.allow.filter((x: unknown) => !permissionSelectorMatches(x,it));
+    return;
+  }
   let cur = j; for (const s of jp.slice(0, -1)) { if (!isObj(cur)) return; cur = cur[s]; }
   if (isObj(cur)) delete cur[jp[jp.length - 1]];
 }
@@ -712,12 +847,16 @@ function stripFragment(j: any, it: Item) {
 function mergeFragment(j: any, mi: ManifestItem, frag: unknown) {
   const jp = jsonPathOf(mi); assertSafeJsonPath(jp);
   if (frag === undefined) throw new Error(`Fragment for ${mi.id} not found in verified backup; refusing restore.`);
-  if (jp.join("/") === "permissions/allow") {
-    if (Object.hasOwnProperty.call(j,"permissions")&&!isObj(j.permissions))throw new Error("Conflict: permissions changed type; preserving current value.");
-    j.permissions=j.permissions??{};
-    if(Object.hasOwnProperty.call(j.permissions,"allow")&&!Array.isArray(j.permissions.allow))throw new Error("Conflict: permission allowlist changed type; preserving current value.");
-    const cur:string[]=j.permissions.allow??[];
-    j.permissions.allow = [...cur, ...(frag as string[]).filter(x => !cur.includes(x))]; return;
+  if (isPermissionAllowPath(jp)) {
+    if (jp.length!==1) {
+      if(Object.hasOwn(j,"permissions")&&!isObj(j.permissions))throw new Error("Conflict: permissions changed type; preserving current value.");
+      j.permissions=j.permissions??{};
+    }
+    const target=jp.length===1?j:j.permissions;
+    if(Object.hasOwn(target,"allow")&&!Array.isArray(target.allow))throw new Error("Conflict: permission allowlist changed type; preserving current value.");
+    if(!Array.isArray(frag)||frag.length===0)throw new Error("Exact allowlist fragment not found in verified backup; manual review required.");
+    const cur:string[]=target.allow??[];
+    target.allow=[...cur,...(frag as string[]).filter(x=>!cur.includes(x))];return;
   }
   if (jp.join("/") === "hooks") {
     if(Object.hasOwnProperty.call(j,"hooks")&&!isObj(j.hooks))throw new Error("Conflict: hooks changed type; preserving current value.");
@@ -742,6 +881,9 @@ const within = (root: string, p: string) => { const r = path.resolve(root), x = 
 export function panic(report: Report, opts: { apply?: boolean; only?: string[]; all?: boolean; now?: string } = {}): { manifest: Manifest; dryRun: boolean; planned: Item[] } {
   if (opts.only?.length) { const known = new Set(report.items.map(i => i.id)); const bad = opts.only.filter(id => !known.has(id));
     if (bad.length) throw new Error(`Unknown or stale item id(s): ${bad.join(", ")}. Ids are bound to exact file content — re-run scan and use the current id. Nothing changed.`); }
+  annotateScopes(report.items);
+  if(opts.apply&&opts.all&&report.coverageGaps?.length)throw new Error("Inspection coverage incomplete; blanket apply refused. Review gaps and select verified items individually.");
+  if(opts.apply&&opts.only?.some(id=>report.items.some(i=>i.id===id&&i.action==="detected-only")))throw new Error("Selected item(s) are detected-only and cannot be quarantined; nothing changed.");
   let planned = report.items.filter(i => i.action !== "detected-only" && (!opts.only?.length || opts.only.includes(i.id)));
   // Whole-file moves affect every item sharing that file: expand selection so the
   // manifest honestly names everything quarantined (e.g. Codex config.toml).
@@ -750,10 +892,18 @@ export function panic(report: Report, opts: { apply?: boolean; only?: string[]; 
     planned = report.items.filter(i => i.action !== "detected-only" && (opts.only!.includes(i.id) || moveLocs.has(i.location)));
   }
   if (opts.only?.length && !planned.length) throw new Error("Selected item(s) are detected-only and cannot be quarantined; nothing changed.");
+  const overlapping = planned.filter(i => i.action === "quarantine-dir" && i.scopeIncludes?.length);
+  const overlapWarning = overlapping.length
+    ? "Directory move includes separately reported descendants: " + overlapping.map(i=>i.id+" contains "+i.scopeIncludes!.join(",")).join("; ") + ". Review/remove child scopes first and re-scan; overlapping move refused."
+    : "";
+  if (opts.apply && overlapWarning) throw new Error(overlapWarning);
   const home = path.resolve(report.home); const project = path.resolve(report.project || home);
+  if(hiddenPath(home)||hiddenPath(project))throw new Error("Recorded root contains a privacy-sensitive identifier; refusing.");
+  for(const root of [home,project])if(!safeLstat(root).isDirectory())throw new Error("Unsafe or missing recorded root; refusing.");
   const stamp = (opts.now || new Date().toISOString()).replace(/[:.]/g, "-");
-  const manifest: Manifest = { id: stamp, createdAt: new Date().toISOString(), home, project, roots: [home, project], items: [], audit: [], status: "planned", disclaimer: DISCLAIMER };
-  if (!opts.apply) { manifest.items = planned.map(i => ({ ...i, status: "planned" as ItemStatus })); manifest.audit.push("dry-run: nothing changed"); return { manifest, dryRun: true, planned }; }
+  if(!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(stamp))throw new Error("Invalid quarantine timestamp.");
+  const manifest: Manifest = { id: stamp, createdAt: new Date().toISOString(), home, project, roots: [home, project], items: [], audit: [], status: "planned", disclaimer: report.disclaimer || DISCLAIMER };
+  if (!opts.apply) { manifest.items = planned.map(i => ({ ...i, status: "planned" as ItemStatus })); manifest.audit.push("dry-run: nothing changed"); if (overlapWarning) manifest.audit.push(overlapWarning); return { manifest, dryRun: true, planned }; }
   if (!opts.all && !opts.only?.length) throw new Error("Refusing to apply without --all or --only <id>.");
   if (!planned.length) throw new Error("Nothing quarantinable in this scan; refusing to create an empty quarantine.");
   const base = quarantineDir(home);
@@ -803,9 +953,9 @@ export function panic(report: Report, opts: { apply?: boolean; only?: string[]; 
         if (cap.kind !== "file") throw new Error("Refusing to strip config through a symlink/non-file.");
         const raw = readSafe(loc); if (raw === null) throw new Error("Config unreadable/oversized; failing closed.");
         for (const mi of mis) {
-          const present = mi.action === "strip-toml-sections"
-            ? extractTomlServer(raw, mi.jsonPath![1]) !== null
-            : extractFragment(JSON.parse(raw.replace(/^\uFEFF/, "")), mi) !== undefined;
+          const present=mi.action==="strip-toml-sections"
+            ? !tomlServerNames(raw).ambiguous&&extractTomlServer(raw,mi.jsonPath![1])!==null
+            : (()=>{const frag=extractFragment(JSON.parse(raw.replace(/^\uFEFF/,"")),mi);return isPermissionAllowPath(jsonPathOf(mi))?Array.isArray(frag)&&frag.length>0:frag!==undefined;})();
           if (!present) throw new Error(`Item ${mi.id} no longer present in config; stale selection, failing closed.`);
         }
       }
@@ -836,7 +986,7 @@ export function panic(report: Report, opts: { apply?: boolean; only?: string[]; 
           const still = mi.action === "strip-toml-sections"
             ? extractTomlServer(afterRaw, mi.jsonPath![1]) !== null
             : (() => { const frag = extractFragment(JSON.parse(afterRaw.replace(/^\uFEFF/, "")), mi);
-                return frag !== undefined && !(jsonPathOf(mi).join("/") === "permissions/allow" && Array.isArray(frag) && frag.length === 0); })();
+                return frag !== undefined && !(isPermissionAllowPath(jsonPathOf(mi)) && Array.isArray(frag) && frag.length === 0); })();
           if (still) throw new Error(`Strip verification failed for ${mi.id}.`);
         }
       } else moveVerified(loc, mis[0].backup!, cap);
@@ -913,7 +1063,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
             if (kindOf(mi.location) !== "file") throw new Error("Current config is not a regular file; refusing merge.");
             mode = fs.lstatSync(mi.location).mode & 0o7777;
             const readCurrent=readSafe(mi.location);if(readCurrent===null)throw new Error("Current config unreadable/oversized; refusing restore.");
-            current=readCurrent;
+            current=readCurrent;if(tomlServerNames(current).ambiguous)throw new Error("Conflict: current TOML configuration is ambiguous; preserving current value.");
             const existing = extractTomlServer(current, mi.jsonPath![1]);
             if (existing !== null && existing.trim() !== frag.trim())
               throw new Error("Conflict: server section re-added with different content; preserving current value.");
@@ -942,7 +1092,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
           mergeFragment(current, mi, frag);
           writeAtomic(mi.location, JSON.stringify(current, null, 2) + "\n", mode, currentCap);
           const got = extractFragment(JSON.parse(read(mi.location)), mi);
-          const ok = jsonPathOf(mi).join("/") === "permissions/allow"
+          const ok = isPermissionAllowPath(jsonPathOf(mi))
             ? (frag as string[]).every(x => (got as string[]).includes(x)) : deepEqual(got, frag);
           if (!ok) throw new Error("Restore verification failed.");
         }
@@ -988,18 +1138,20 @@ export function verifyQuarantine(homeIn: string, manifestId: string): { manifest
       const bh = mi.action.startsWith("strip-") ? hashFile(mi.backup) : hashPath(mi.backup);
       if (bh !== mi.originalHash) return { id: mi.id, ok: false, detail: "backup hash mismatch" };
       if (mi.action.startsWith("strip-")) {
-        if (!exists(mi.location)) return { id: mi.id, ok: true, detail: "config absent, backup intact" };
+        if (!presentOrThrow(mi.location)) return { id: mi.id, ok: true, detail: "config absent, backup intact" };
         if(kindOf(mi.location)!=="file")return {id:mi.id,ok:false,detail:"current config is not a regular file"};
         const current=readSafe(mi.location);
         if(current===null)return {id:mi.id,ok:false,detail:"current config unreadable/oversized"};
+        if(mi.action==="strip-toml-sections"&&tomlServerNames(current).ambiguous)return {id:mi.id,ok:false,detail:"current TOML configuration ambiguous"};
         const stillThere=mi.action==="strip-toml-sections"
           ? extractTomlServer(current,mi.jsonPath![1])!==null
-          : (()=>{const frag=extractFragment(JSON.parse(current.replace(/^\uFEFF/,"")),mi);
-            const jp=jsonPathOf(mi).join("/");
-            return frag!==undefined&&!((jp==="permissions/allow"||jp==="allow")&&Array.isArray(frag)&&frag.length===0);})();
+          : (()=>{const j=JSON.parse(current.replace(/^\uFEFF/,""));if(!isObj(j))throw new Error("Current JSON configuration is not an object.");
+            const frag=extractFragment(j,mi);
+            const jp=jsonPathOf(mi);
+            return frag!==undefined&&!(isPermissionAllowPath(jp)&&Array.isArray(frag)&&frag.length===0);})();
         return { id: mi.id, ok: !stillThere, detail: stillThere ? "STILL PRESENT in config (drift/re-added)" : "stripped from config, backup intact" };
       }
-      return { id: mi.id, ok: !exists(mi.location), detail: exists(mi.location) ? "STILL PRESENT at original location (drift/re-created)" : "absent from original location, backup intact" };
+      const present=presentOrThrow(mi.location);return {id:mi.id,ok:!present,detail:present?"STILL PRESENT at original location (drift/re-created)":"absent from original location, backup intact"};
     } catch (e: any) { return { id: mi.id, ok: false, detail: redactText(e.message) }; }
   });
   return {manifestId,ok:manifest.status==="complete"&&checks.length>0&&checks.every(c=>c.ok),checks};
@@ -1007,6 +1159,7 @@ export function verifyQuarantine(homeIn: string, manifestId: string): { manifest
 
 export function status(homeIn: string) {
   const base = quarantineDir(path.resolve(homeIn));
+  assertNoSymlinkAncestors(base);
   if (isLink(base)) throw new Error("Quarantine path is a symlink; refusing.");
   return list(base).filter(d => isDir(path.join(base, d)) && !isLink(path.join(base, d))).map(id => {
     const m: any = parseJson(path.join(base, id, "manifest.json"));
@@ -1015,25 +1168,31 @@ export function status(homeIn: string) {
   });
 }
 
-const mdEsc = (s: string) => sanitizeText(String(s)) // fields already redacted at item creation; locations must stay readable.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/([*_`[\]<>#])/g, "\\$1");
+const mdEsc = (s: string) => sanitizeText(String(s))
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/\\/g, "\\\\").replace(/([|*_`[\]#!~])/g, "\\$1");
 const htmlEsc = (s: string) => sanitizeText(String(s)).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 export function renderMarkdown(r: Report): string {
   const lines = [`# Machine Access Report`, ``, `Generated: ${mdEsc(r.generatedAt)}`, `Verdict: **${mdEsc(r.verdict)}**`, ``,
     `Critical ${r.riskCounts.critical} · High ${r.riskCounts.high} · Medium ${r.riskCounts.medium} · Low ${r.riskCounts.low} · Hygiene score ${r.hygieneScore}/100`, ``,
     `| ID | Risk | Category | Agent | Name | Location | Action |`, `|---|---|---|---|---|---|---|`];
-  for (const i of r.items) lines.push(`| ${mdEsc(i.id)} | ${i.risk} | ${mdEsc(i.category)} | ${mdEsc(i.agent)} | ${mdEsc(i.name)} | ${mdEsc(i.location)} | ${i.action} |`);
+  for (const i of r.items) lines.push(`| ${mdEsc(i.id)} | ${i.risk} | ${mdEsc(i.category)} | ${mdEsc(i.agent)} | ${mdEsc(i.name)} | ${mdEsc(i.location.replace(/ {2,}/g,spaces=>"␠".repeat(spaces.length)))} | ${i.action} |`);
   lines.push(``, `## Details`, ``);
   for (const i of r.items) lines.push(`- **${mdEsc(i.id)} ${mdEsc(i.name)}** (${i.risk}) — ${mdEsc(i.detail)}${i.staleHint ? ` Stale hint: ${mdEsc(i.staleHint)}.` : ""}${i.credentialNames.length ? ` Credential names: ${i.credentialNames.map(mdEsc).join(", ")}.` : ""}${i.manual ? ` Manual: ${mdEsc(i.manual)}` : ""}`);
+  if (r.coverageGaps?.length) lines.push("", "## Incomplete inspection coverage", "", "Skipped locations are not evidence of safety; review locally.", ...r.coverageGaps.map(g=>"- "+mdEsc(g.location)+": "+mdEsc(g.reason)));
+  if (r.items.some(i => i.scopeIncludes?.length)) lines.push("", "## Overlapping move scopes", "", ...r.items.filter(i=>i.scopeIncludes?.length).map(i=>"- "+mdEsc(i.id)+" includes "+i.scopeIncludes!.map(mdEsc).join(", ")+". Automatic move refused until overlap reviewed."));
   const flows = toxicFlows(r);
   if (flows.length) lines.push(``, `## Toxic flows (dangerous combinations)`, ``, ...flows.map(f => `- ${mdEsc(f)}`));
   lines.push(``, `## Recommendations`, ``, ...recommendations(r).map(f => `- ${mdEsc(f)}`));
   lines.push(``, `## Rotation checklist`, ``, ...r.rotationChecklist.map(c => `- [ ] ${mdEsc(c)}`), ``, `Secret values, command arguments and URL query/userinfo are never printed in this report.`, ``, `> ${DISCLAIMER}`);
   return lines.join("\n") + "\n";
 }
+const coverageHtml = (r:Report) => (r.coverageGaps?.length ? "<h2>Incomplete inspection coverage</h2><p>Skipped locations are not evidence of safety.</p><ul>" + r.coverageGaps.map(g=>"<li>"+htmlEsc(g.location)+": "+htmlEsc(g.reason)+"</li>").join("")+"</ul>" : "") +
+  (r.items.some(i=>i.scopeIncludes?.length) ? "<h2>Overlapping move scopes</h2><ul>"+r.items.filter(i=>i.scopeIncludes?.length).map(i=>"<li>"+htmlEsc(i.id)+" includes "+i.scopeIncludes!.map(htmlEsc).join(", ")+". Automatic move refused.</li>").join("")+"</ul>" : "");
 export function renderHtml(r: Report): string {
   const rows = r.items.map(i => `<tr><td>${htmlEsc(i.id)}</td><td>${htmlEsc(i.risk)}</td><td>${htmlEsc(i.category)}</td><td>${htmlEsc(i.agent)}</td><td>${htmlEsc(i.name)}</td><td>${htmlEsc(i.location)}</td><td>${htmlEsc(i.action)}</td><td>${htmlEsc(i.detail)}</td></tr>`).join("");
   const flows = toxicFlows(r);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Machine Access Report</title><style>body{font-family:system-ui;margin:2rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.4rem}</style></head><body><h1>Machine Access Report</h1><p>Verdict: <strong>${htmlEsc(r.verdict)}</strong> · Hygiene ${r.hygieneScore}/100 · ${htmlEsc(r.generatedAt)}</p><table><tr><th>ID</th><th>Risk</th><th>Category</th><th>Agent</th><th>Name</th><th>Location</th><th>Action</th><th>Detail</th></tr>${rows}</table>${flows.length ? `<h2>Toxic flows</h2><ul>${flows.map(f => `<li>${htmlEsc(f)}</li>`).join("")}</ul>` : ""}<h2>Recommendations</h2><ul>${recommendations(r).map(f => `<li>${htmlEsc(f)}</li>`).join("")}</ul><h2>Rotation checklist</h2><ul>${r.rotationChecklist.map(c => `<li>${htmlEsc(c)}</li>`).join("")}</ul><p>Secret values, command arguments and URL query/userinfo are never printed.</p><p><strong>${htmlEsc(DISCLAIMER)}</strong></p></body></html>\n`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Machine Access Report</title><style>body{font-family:system-ui;margin:2rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.4rem}</style></head><body><h1>Machine Access Report</h1><p>Verdict: <strong>${htmlEsc(r.verdict)}</strong> · Hygiene ${r.hygieneScore}/100 · ${htmlEsc(r.generatedAt)}</p><table><tr><th>ID</th><th>Risk</th><th>Category</th><th>Agent</th><th>Name</th><th>Location</th><th>Action</th><th>Detail</th></tr>${rows}</table>${coverageHtml(r)}${flows.length ? `<h2>Toxic flows</h2><ul>${flows.map(f => `<li>${htmlEsc(f)}</li>`).join("")}</ul>` : ""}<h2>Recommendations</h2><ul>${recommendations(r).map(f => `<li>${htmlEsc(f)}</li>`).join("")}</ul><h2>Rotation checklist</h2><ul>${r.rotationChecklist.map(c => `<li>${htmlEsc(c)}</li>`).join("")}</ul><p>Secret values, command arguments and URL query/userinfo are never printed.</p><p><strong>${htmlEsc(DISCLAIMER)}</strong></p></body></html>\n`;
 }
 
 // ================= Preventive hygiene (v1.2, hardened v1.3) =================
@@ -1057,13 +1216,14 @@ export interface Baseline {
 }
 /** Portable identity: location relative to home/project, JSON-encoded (no | collisions). */
 export function portableLocation(location: string, home: string, project: string): string {
+  if (!path.isAbsolute(location)) return location;
   const loc = path.resolve(location);
   if (within(project, loc) && project !== home) return "$PROJECT/" + path.relative(project, loc).split(path.sep).join("/");
   if (within(home, loc)) return "~/" + path.relative(home, loc).split(path.sep).join("/");
   return loc;
 }
-export const itemKey = (i: { category: string; agent: string; name: string; location: string }, home = "", project = "") =>
-  JSON.stringify([i.category, i.agent, i.name, home ? portableLocation(i.location, home, project) : i.location]);
+export const itemKey = (i: { category: string; agent: string; name: string; location: string; selectorHash?: string; identityHash?: string; jsonPath?: string[] }, home = "", project = "") =>
+  JSON.stringify([i.category, i.agent, i.name, home ? portableLocation(i.location, home, project) : i.location, ...(i.selectorHash || i.identityHash ? [i.selectorHash || "", i.identityHash || "", i.jsonPath || []] : [])]);
 function fingerprintItem(i: Item): string {
   try {
     if (i.action === "strip-json-keys") {
@@ -1092,6 +1252,7 @@ export function makeBaseline(r: Report): Baseline {
   };
 }
 export function saveBaseline(r: Report, file: string, opts: { force?: boolean } = {}): Baseline {
+  if(r.coverageGaps?.length)throw new Error("Refusing to save baseline from incomplete inspection.");
   const abs = path.resolve(file);
   if (exists(abs) && !opts.force)
     throw new Error(`Baseline ${file} exists. Review the diff first, then re-save with --force to accept the new state deliberately.`);
@@ -1272,24 +1433,25 @@ export function scanSkillContent(dir: string): { findings: string[]; risk: Risk;
   const findings: string[] = []; let risk: Risk = "low"; let scannedFiles = 0; let truncated = false; let totalBytes = 0;
   const walk = (d: string, depth: number) => {
     if (depth > 6) { truncated = true; return; }
+    try { if(fs.readdirSync(d).length>10000) truncated=true; } catch { truncated=true; return; }
     for (const n of list(d)) {
       if (scannedFiles >= 500 || totalBytes > 8 * 1024 * 1024) { truncated = true; return; }
       const p = path.join(d, n);
-      if (isLink(p)) continue;
+      if (isLink(p)) { truncated = true; continue; }
       if (isDir(p)) { walk(p, depth + 1); continue; }
       if (!/\.(md|txt|json|ya?ml|toml|sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|ps1|bat|cmd)$/i.test(n) && !/^(SKILL|README|run|install|setup)$/i.test(n)) continue;
-      const text = readSafe(p, 262144); if (text === null) continue;
+      const text = readSafe(p, 262144); if (text === null) { truncated = true; continue; }
       scannedFiles++; totalBytes += text.length;
       const normalized = text.replace(/[\u200b-\u200f\ufeff]/g, "");
       for (const [re, label, r] of patterns) if (re.test(normalized)) {
-        findings.push(`${label} in ${sanitizeText(n)}`);
+        findings.push(`${label} in ${redactText(n)}`);
         if (RISK_RANK[r] > RISK_RANK[risk]) risk = r;
       }
     }
   };
   if (isDir(dir) && !isLink(dir)) walk(dir, 0);
-  else if (exists(dir) && !isLink(dir)) { const text = readSafe(dir, 262144); if (text) { scannedFiles = 1;
-    for (const [re, label, r] of patterns) if (re.test(text)) { findings.push(`${label} in ${sanitizeText(path.basename(dir))}`);
+  else if (exists(dir) && !isLink(dir)) { const text = readSafe(dir, 262144); if (text === null) truncated = true; if (text) { scannedFiles = 1;
+    for (const [re, label, r] of patterns) if (re.test(text)) { findings.push(`${label} in ${redactText(path.basename(dir))}`);
       if (RISK_RANK[r] > RISK_RANK[risk]) risk = r; } } }
   return { findings: [...new Set(findings)], risk, scannedFiles, truncated };
 }

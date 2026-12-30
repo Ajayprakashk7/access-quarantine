@@ -31,7 +31,7 @@ test('restored manifest is no longer verified as quarantined',t=>{
 });
 test('intermediate symlink scan is visible, does not read or change separate fixture',t=>{
  const x=fixture(t),outside=path.join(x.d,'outside'),f=path.join(outside,'settings.json');json(f,{mcpServers:{a:{command:'node'}}});fs.symlinkSync(outside,path.join(x.h,'.claude'),'dir');
- const r=sc(x);assert.equal(mcp(r),undefined);assert.ok(r.items.some(i=>i.category==='coverage-gap'&&i.action==='detected-only'));assert.throws(()=>panic(r,{apply:true,all:true}),/Nothing quarantinable/);assert.equal(JSON.parse(fs.readFileSync(f)).mcpServers.a.command,'node');
+ const r=sc(x);assert.equal(mcp(r),undefined);assert.ok(r.items.some(i=>i.category==='coverage-gap'&&i.action==='detected-only'));assert.throws(()=>panic(r,{apply:true,all:true}),/coverage incomplete|Nothing quarantinable/);assert.equal(JSON.parse(fs.readFileSync(f)).mcpServers.a.command,'node');
 });
 test('replacing intermediate root after scan refuses mutation',t=>{
  const x=fixture(t),f=config(x);json(f,{mcpServers:{a:{command:'node'}}});const old=sc(x);const outside=path.join(x.d,'outside');fs.renameSync(path.dirname(f),outside);fs.symlinkSync(outside,path.dirname(f),'dir');
@@ -80,4 +80,21 @@ test('directory manifest hash remains compatible with v1.3 flat relative-path fo
  }};
  walk(dir,'');const expected=sha256(oldEntries.join('\n'));const r=sc(x),it=r.items.find(i=>i.category==='ai-skill');
  const m=panic(r,{apply:true,only:[it.id]}).manifest;assert.equal(m.items[0].originalHash,expected);restore(x.h,m.id);assert.equal(fs.readFileSync(path.join(dir,'nested','b.txt'),'utf8'),'B');
+});
+
+test('incomplete coverage blocks blanket apply and mixed manual-only selections',t=>{
+ const x=fixture(t),aws=path.join(x.h,'.aws/credentials'),ssh=path.join(x.h,'.ssh/id_ed25519');
+ put(aws,'x'.repeat(2*1024*1024+1));put(ssh,'fictional');
+ const r=sc(x);assert.ok(r.coverageGaps.length);assert.throws(()=>panic(r,{apply:true,all:true}),/coverage incomplete/);assert.ok(fs.existsSync(ssh));
+ const env=path.join(x.h,'.env');put(env,'FAKE_TOKEN=fixture');const rr=sc(x),manual=rr.items.find(i=>i.category==='env-secret'),key=rr.items.find(i=>i.category==='ssh-key');
+ assert.throws(()=>panic(rr,{apply:true,only:[manual.id,key.id]}),/detected-only/);assert.ok(fs.existsSync(ssh));
+});
+test('invalid current JSON or permission ancestor cannot verify green',t=>{
+ const x=fixture(t),f=config(x);json(f,{permissions:{allow:['Bash(python:*)']}});const r=sc(x),it=r.items.find(i=>i.category==='ai-permission');const m=panic(r,{apply:true,only:[it.id]}).manifest;assert.equal(verifyQuarantine(x.h,m.id).ok,true);
+ json(f,{permissions:'later'});assert.equal(verifyQuarantine(x.h,m.id).ok,false);assert.throws(()=>restore(x.h,m.id,[it.id]),/changed type/);
+ json(f,42);assert.equal(verifyQuarantine(x.h,m.id).ok,false);
+});
+test('ambiguous TOML cannot verify green or overwrite later config',t=>{
+ const x=fixture(t),f=path.join(x.h,'.codex/config.toml');put(f,'[mcp_servers.a]\ncommand="node"\n');const m=panic(sc(x),{apply:true,all:true}).manifest;
+ put(f,'mcp_servers = { a = { command = "node" } }');const before=fs.readFileSync(f);assert.equal(verifyQuarantine(x.h,m.id).ok,false);assert.throws(()=>restore(x.h,m.id),/ambiguous/);assert.deepEqual(fs.readFileSync(f),before);
 });

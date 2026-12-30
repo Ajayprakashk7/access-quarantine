@@ -33,7 +33,11 @@ test("symlink outside/dangling/dir sentinel unchanged", () => {
   fs.rmSync(path.join(h, ".ssh/id_ed25519")); fs.symlinkSync(sentinel, path.join(h, ".ssh/id_ed25519"));
   fs.symlinkSync(path.join(outside, "missing"), path.join(h, ".ssh/id_dangling"));
   fs.symlinkSync(outside, path.join(h, ".claude/skills/linked-skill"));
-  const res = panic(scanFix(h), { apply: true, all: true, now: "2026-12-30T03:00:01Z" });
+  const report=scanFix(h);
+  assert.throws(()=>panic(report,{apply:true,all:true}),/coverage incomplete/);
+  const selected=report.items.filter(i=>["id_ed25519","id_dangling","linked-skill"].includes(i.name)).map(i=>i.id);
+  assert.equal(selected.length,3);
+  const res=panic(report,{apply:true,only:selected,now:"2026-12-30T03:00:01Z"});
   assert.equal(fs.readFileSync(sentinel, "utf8"), "SENTINEL");
   assert.equal(fs.statSync(sentinel).mode & 0o777, 0o600);
   restore(h, res.manifest.id);
