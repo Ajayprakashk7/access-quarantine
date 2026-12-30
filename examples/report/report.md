@@ -1,6 +1,6 @@
 # Machine Access Report
 
-Generated: 2026-12-30T05:37:22.129Z
+Generated: 2026-12-30T05:55:51.591Z
 Verdict: **CRITICAL-EXPOSURE**
 
 Critical 13 · High 17 · Medium 8 · Low 1
@@ -36,7 +36,7 @@ Critical 13 · High 17 · Medium 8 · Low 1
 | cloud-profile-27 | critical | cloud-profile | Azure | azure config | examples/fake-home/.azure | quarantine-dir |
 | cloud-profile-28 | critical | cloud-profile | Kubernetes | kubeconfig | examples/fake-home/.kube/config | quarantine-file |
 | git-credential-29 | high | git-credential | Git | credential helper configured | examples/fake-home/.gitconfig | detected-only |
-| git-credential-30 | critical | git-credential | Git | .git-credentials (plaintext store) | examples/fake-home/.git-credentials | quarantine-file |
+| git-credential-30 | critical | git-credential | Git | .git-credentials [redacted] store) | examples/fake-home/.git-credentials | quarantine-file |
 | registry-token-31 | critical | registry-token | npm | .npmrc | examples/fake-home/.npmrc | quarantine-file |
 | registry-token-32 | critical | registry-token | PyPI | .pypirc | examples/fake-home/.pypirc | quarantine-file |
 | registry-token-33 | critical | registry-token | Docker registry | .docker/config.json | examples/fake-home/.docker/config.json | quarantine-file |
@@ -49,23 +49,23 @@ Critical 13 · High 17 · Medium 8 · Low 1
 
 ## Details
 
-- **ai-mcp-1 github** (high) — MCP server via npx. Quarantine strips it from config (backup kept). Credential names: GITHUB_TOKEN.
-- **ai-mcp-2 shell-pipe** (critical) — MCP server via bash. Quarantine strips it from config (backup kept).
+- **ai-mcp-1 github** (high) — MCP server via local command npx (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server. Credential names: GITHUB_TOKEN.
+- **ai-mcp-2 shell-pipe** (critical) — MCP server via local command bash (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
 - **ai-permission-3 Bash(python:*)** (critical) — Overbroad permission allowlist entry: equivalent to arbitrary code execution.
 - **ai-hook-4 PreToolUse** (high) — Hooks run shell commands automatically on agent events.
 - **ai-permission-5 bypassPermissions** (critical) — Permission prompts bypassed entirely.
-- **ai-mcp-6 proj** (medium) — MCP server via proj-mcp. Quarantine strips it from config (backup kept).
+- **ai-mcp-6 proj** (medium) — MCP server via local command proj-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
 - **ai-skill-7 deploy-helper** (high) — Skill: instructions + possible scripts the agent follows. Quarantine moves the directory.
 - **ai-plugin-8 metrics** (high) — Plugin installed for the agent. Quarantine moves the directory.
 - **ai-mcp-9 db** (high) — Codex MCP server. Quarantine moves the whole config.toml (restore puts it back). Credential names: API_KEY.
 - **ai-permission-10 approval/sandbox weakened** (critical) — Codex approval or sandbox restrictions disabled in config.
 - **ai-skill-11 codex-skill** (high) — Codex skill. Quarantine moves the directory.
-- **ai-mcp-12 remote** (high) — MCP server via https://mcp.example.invalid/sse (remote). Quarantine strips it from config (backup kept).
-- **ai-mcp-13 search** (medium) — MCP server via search-mcp. Quarantine strips it from config (backup kept).
-- **ai-mcp-14 vs** (medium) — MCP server via vs-mcp. Quarantine strips it from config (backup kept).
-- **ai-mcp-15 files** (medium) — MCP server via files-mcp. Quarantine strips it from config (backup kept).
-- **ai-mcp-16 devin-srv** (medium) — MCP server via x. Quarantine strips it from config (backup kept).
-- **ai-mcp-17 cop** (medium) — MCP server via y. Quarantine strips it from config (backup kept).
+- **ai-mcp-12 remote** (high) — MCP server via remote https://mcp.example.invalid/[redacted] (path/query/userinfo redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
+- **ai-mcp-13 search** (medium) — MCP server via local command search-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
+- **ai-mcp-14 vs** (medium) — MCP server via local command vs-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
+- **ai-mcp-15 files** (medium) — MCP server via local command files-mcp (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
+- **ai-mcp-16 devin-srv** (medium) — MCP server via local command x (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
+- **ai-mcp-17 cop** (medium) — MCP server via local command y (arguments redacted). Quarantine strips it from config (private backup kept); this does not revoke its grants or stop a running server.
 - **ai-hook-18 hooks.json** (high) — Hook commands run automatically on agent events. Quarantine moves the file.
 - **ai-permission-19 cli-config.json** (high) — Cursor permission allowlist with wildcard/unrestricted entries.
 - **browser-extension-20 abcdefghijklmnop** (high) — Browser extension: can read/modify pages and sessions. Quarantine moves it; browser must be closed.
@@ -78,7 +78,7 @@ Critical 13 · High 17 · Medium 8 · Low 1
 - **cloud-profile-27 azure config** (critical) — Azure CLI credentials/config. Quarantine moves the directory; revoke sessions in Entra ID.
 - **cloud-profile-28 kubeconfig** (critical) — Kubernetes cluster credentials. Quarantine moves it; rotate cluster credentials.
 - **git-credential-29 credential helper configured** (high) — Git may store/retrieve credentials via helper. Manual: Run: git credential-manager erase / review helper; rotate tokens on host.
-- **git-credential-30 .git-credentials (plaintext store)** (critical) — Plaintext stored git credentials. Quarantine moves it; rotate every token inside via provider.
+- **git-credential-30 .git-credentials [redacted] store)** (critical) — Plaintext stored git credentials. Quarantine moves it; rotate every token inside via provider.
 - **registry-token-31 .npmrc** (critical) — npm registry credential present (value never printed). Quarantine moves file; revoke token at registry.
 - **registry-token-32 .pypirc** (critical) — PyPI registry credential present (value never printed). Quarantine moves file; revoke token at registry.
 - **registry-token-33 .docker/config.json** (critical) — Docker registry registry credential present (value never printed). Quarantine moves file; revoke token at registry.
@@ -101,4 +101,6 @@ Critical 13 · High 17 · Medium 8 · Low 1
 - [ ] Review browser extension permissions; change passwords for sessions extensions could read.
 - [ ] Re-enable items one by one with restore --only <id>, verifying each is recognised and needed.
 
-Secret values are never printed in this report.
+Secret values, command arguments and URL query/userinfo are never printed in this report.
+
+> Quarantine moves or strips local configuration only. It does NOT revoke provider-side grants or credentials, and does NOT stop already-running processes or containers. Rotate/revoke credentials at each provider and stop running processes separately.

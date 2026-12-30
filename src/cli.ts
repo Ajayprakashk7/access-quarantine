@@ -26,7 +26,8 @@ try {
     const res = panic(r, { apply, all: has("--all"), only: only.length ? only : undefined });
     console.log(res.dryRun
       ? `DRY RUN — nothing changed. ${res.planned.length} item(s) would be quarantined:\n` + res.planned.map(i => `  ${i.id} [${i.risk}] ${i.category} ${i.name} (${i.location})`).join("\n") + `\nRe-run with --apply --all, or --apply --only <id> per item.`
-      : `Quarantined ${res.manifest.items.length} item(s). Manifest: ${res.manifest.id}\nRestore: access-quarantine restore ${res.manifest.id} [--only <id>]`);
+      : `Panic ${res.manifest.status}: ${res.manifest.items.filter(i => i.status === "quarantined").length}/${res.manifest.items.length} quarantined. Manifest: ${res.manifest.id}\nRestore: access-quarantine restore ${res.manifest.id} [--only <id>]\nNote: moved/stripped config does not revoke provider grants or stop running processes — work the rotation checklist.`);
+    if (!res.dryRun && res.manifest.status !== "complete") process.exit(2);
     if (flag("--out")) writeReport(flag("--out")!, r);
   } else if (cmd === "restore") {
     const id = args[1]; if (!id) throw new Error("Usage: restore <manifest-id> [--only <id>]");
