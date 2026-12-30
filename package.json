@@ -1,0 +1,60 @@
+{
+  "author": "Ajay Prakash",
+  "bin": {
+    "access-quarantine": "./dist/cli.js"
+  },
+  "bugs": {
+    "url": "https://github.com/Ajayprakashk7/access-quarantine/issues"
+  },
+  "description": "Machine access kill switch: inventory every access grant (AI agents, MCP, browser extensions, SSH, cloud, registries, scheduled tasks) and reversibly quarantine it. Dry-run by default, secret values never printed.",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "examples",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "homepage": "https://github.com/Ajayprakashk7/access-quarantine",
+  "keywords": [
+    "kill-switch",
+    "security",
+    "mcp",
+    "claude-code",
+    "codex",
+    "cursor",
+    "credentials",
+    "quarantine",
+    "incident-response",
+    "least-privilege"
+  ],
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "name": "access-quarantine",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ajayprakashk7/access-quarantine.git"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "example": "npm run build && node dist/cli.js scan --home examples/fake-home --project examples/fake-home/project --out examples/report",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "version": "1.0.0"
+}

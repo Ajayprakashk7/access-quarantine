@@ -1,0 +1,587 @@
+{
+  "generatedAt": "2026-12-30T05:37:22.129Z",
+  "home": "examples/fake-home",
+  "project": "examples/fake-home/project",
+  "verdict": "CRITICAL-EXPOSURE",
+  "counts": {
+    "ai-mcp": 10,
+    "ai-permission": 4,
+    "ai-hook": 2,
+    "ai-skill": 2,
+    "ai-plugin": 1,
+    "browser-extension": 2,
+    "ssh-authorized": 1,
+    "ssh-host": 1,
+    "ssh-key": 1,
+    "cloud-profile": 4,
+    "git-credential": 2,
+    "registry-token": 3,
+    "env-secret": 1,
+    "scheduled": 2,
+    "vpn": 2,
+    "global-tool": 1
+  },
+  "riskCounts": {
+    "critical": 13,
+    "high": 17,
+    "medium": 8,
+    "low": 1
+  },
+  "items": [
+    {
+      "id": "ai-mcp-1",
+      "category": "ai-mcp",
+      "agent": "Claude Code",
+      "name": "github",
+      "location": "examples/fake-home/.claude/settings.json",
+      "risk": "high",
+      "score": 25,
+      "action": "strip-json-keys",
+      "detail": "MCP server via npx. Quarantine strips it from config (backup kept).",
+      "credentialNames": [
+        "GITHUB_TOKEN"
+      ],
+      "jsonKeys": [
+        "mcpServers.github"
+      ]
+    },
+    {
+      "id": "ai-mcp-2",
+      "category": "ai-mcp",
+      "agent": "Claude Code",
+      "name": "shell-pipe",
+      "location": "examples/fake-home/.claude/settings.json",
+      "risk": "critical",
+      "score": 40,
+      "action": "strip-json-keys",
+      "detail": "MCP server via bash. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.shell-pipe"
+      ]
+    },
+    {
+      "id": "ai-permission-3",
+      "category": "ai-permission",
+      "agent": "Claude Code",
+      "name": "Bash(python:*)",
+      "location": "examples/fake-home/.claude/settings.json",
+      "risk": "critical",
+      "score": 40,
+      "action": "strip-json-keys",
+      "detail": "Overbroad permission allowlist entry: equivalent to arbitrary code execution.",
+      "credentialNames": [],
+      "jsonKeys": [
+        "permissions.allow"
+      ]
+    },
+    {
+      "id": "ai-hook-4",
+      "category": "ai-hook",
+      "agent": "Claude Code",
+      "name": "PreToolUse",
+      "location": "examples/fake-home/.claude/settings.json",
+      "risk": "high",
+      "score": 25,
+      "action": "strip-json-keys",
+      "detail": "Hooks run shell commands automatically on agent events.",
+      "credentialNames": [],
+      "jsonKeys": [
+        "hooks"
+      ]
+    },
+    {
+      "id": "ai-permission-5",
+      "category": "ai-permission",
+      "agent": "Claude Code",
+      "name": "bypassPermissions",
+      "location": "examples/fake-home/.claude/settings.json",
+      "risk": "critical",
+      "score": 40,
+      "action": "strip-json-keys",
+      "detail": "Permission prompts bypassed entirely.",
+      "credentialNames": [],
+      "jsonKeys": [
+        "permissions.defaultMode"
+      ]
+    },
+    {
+      "id": "ai-mcp-6",
+      "category": "ai-mcp",
+      "agent": "Claude Code / MCP",
+      "name": "proj",
+      "location": "examples/fake-home/project/.mcp.json",
+      "risk": "medium",
+      "score": 12,
+      "action": "strip-json-keys",
+      "detail": "MCP server via proj-mcp. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.proj"
+      ]
+    },
+    {
+      "id": "ai-skill-7",
+      "category": "ai-skill",
+      "agent": "Claude Code",
+      "name": "deploy-helper",
+      "location": "examples/fake-home/.claude/skills/deploy-helper",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-dir",
+      "detail": "Skill: instructions + possible scripts the agent follows. Quarantine moves the directory.",
+      "credentialNames": []
+    },
+    {
+      "id": "ai-plugin-8",
+      "category": "ai-plugin",
+      "agent": "Claude Code",
+      "name": "metrics",
+      "location": "examples/fake-home/.claude/plugins/metrics",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-dir",
+      "detail": "Plugin installed for the agent. Quarantine moves the directory.",
+      "credentialNames": []
+    },
+    {
+      "id": "ai-mcp-9",
+      "category": "ai-mcp",
+      "agent": "Codex",
+      "name": "db",
+      "location": "examples/fake-home/.codex/config.toml",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "Codex MCP server. Quarantine moves the whole config.toml (restore puts it back).",
+      "credentialNames": [
+        "API_KEY"
+      ]
+    },
+    {
+      "id": "ai-permission-10",
+      "category": "ai-permission",
+      "agent": "Codex",
+      "name": "approval/sandbox weakened",
+      "location": "examples/fake-home/.codex/config.toml",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "Codex approval or sandbox restrictions disabled in config.",
+      "credentialNames": []
+    },
+    {
+      "id": "ai-skill-11",
+      "category": "ai-skill",
+      "agent": "Codex",
+      "name": "codex-skill",
+      "location": "examples/fake-home/.agents/skills/codex-skill",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-dir",
+      "detail": "Codex skill. Quarantine moves the directory.",
+      "credentialNames": []
+    },
+    {
+      "id": "ai-mcp-12",
+      "category": "ai-mcp",
+      "agent": "Cursor",
+      "name": "remote",
+      "location": "examples/fake-home/.cursor/mcp.json",
+      "risk": "high",
+      "score": 25,
+      "action": "strip-json-keys",
+      "detail": "MCP server via https://mcp.example.invalid/sse (remote). Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.remote"
+      ]
+    },
+    {
+      "id": "ai-mcp-13",
+      "category": "ai-mcp",
+      "agent": "Gemini CLI",
+      "name": "search",
+      "location": "examples/fake-home/.gemini/settings.json",
+      "risk": "medium",
+      "score": 12,
+      "action": "strip-json-keys",
+      "detail": "MCP server via search-mcp. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.search"
+      ]
+    },
+    {
+      "id": "ai-mcp-14",
+      "category": "ai-mcp",
+      "agent": "VS Code",
+      "name": "vs",
+      "location": "examples/fake-home/project/.vscode/mcp.json",
+      "risk": "medium",
+      "score": 12,
+      "action": "strip-json-keys",
+      "detail": "MCP server via vs-mcp. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.vs"
+      ]
+    },
+    {
+      "id": "ai-mcp-15",
+      "category": "ai-mcp",
+      "agent": "Windsurf",
+      "name": "files",
+      "location": "examples/fake-home/.codeium/windsurf/mcp_config.json",
+      "risk": "medium",
+      "score": 12,
+      "action": "strip-json-keys",
+      "detail": "MCP server via files-mcp. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.files"
+      ]
+    },
+    {
+      "id": "ai-mcp-16",
+      "category": "ai-mcp",
+      "agent": "Devin Desktop",
+      "name": "devin-srv",
+      "location": "examples/fake-home/.config/devin/mcp_config.json",
+      "risk": "medium",
+      "score": 12,
+      "action": "strip-json-keys",
+      "detail": "MCP server via x. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.devin-srv"
+      ]
+    },
+    {
+      "id": "ai-mcp-17",
+      "category": "ai-mcp",
+      "agent": "VS Code Copilot",
+      "name": "cop",
+      "location": "examples/fake-home/.copilot/mcp-config.json",
+      "risk": "medium",
+      "score": 12,
+      "action": "strip-json-keys",
+      "detail": "MCP server via y. Quarantine strips it from config (backup kept).",
+      "credentialNames": [],
+      "jsonKeys": [
+        "mcpServers.cop"
+      ]
+    },
+    {
+      "id": "ai-hook-18",
+      "category": "ai-hook",
+      "agent": "Cursor",
+      "name": "hooks.json",
+      "location": "examples/fake-home/.cursor/hooks.json",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "Hook commands run automatically on agent events. Quarantine moves the file.",
+      "credentialNames": []
+    },
+    {
+      "id": "ai-permission-19",
+      "category": "ai-permission",
+      "agent": "Cursor",
+      "name": "cli-config.json",
+      "location": "examples/fake-home/.cursor/cli-config.json",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "Cursor permission allowlist with wildcard/unrestricted entries.",
+      "credentialNames": []
+    },
+    {
+      "id": "browser-extension-20",
+      "category": "browser-extension",
+      "agent": "google-chrome",
+      "name": "abcdefghijklmnop",
+      "location": "examples/fake-home/.config/google-chrome/Default/Extensions/abcdefghijklmnop",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-dir",
+      "detail": "Browser extension: can read/modify pages and sessions. Quarantine moves it; browser must be closed.",
+      "credentialNames": []
+    },
+    {
+      "id": "browser-extension-21",
+      "category": "browser-extension",
+      "agent": "Firefox",
+      "name": "fake@example.invalid.xpi",
+      "location": "examples/fake-home/.mozilla/firefox/abc.default/extensions/fake@example.invalid.xpi",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "Firefox extension. Quarantine moves the file; browser must be closed.",
+      "credentialNames": []
+    },
+    {
+      "id": "ssh-authorized-22",
+      "category": "ssh-authorized",
+      "agent": "SSH",
+      "name": "1 authorized key(s)",
+      "location": "examples/fake-home/.ssh/authorized_keys",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "Keys allowed to log in as you. Quarantine moves the file, disabling key login.",
+      "credentialNames": []
+    },
+    {
+      "id": "ssh-host-23",
+      "category": "ssh-host",
+      "agent": "SSH",
+      "name": "prod-server",
+      "location": "examples/fake-home/.ssh/config",
+      "risk": "medium",
+      "score": 12,
+      "action": "detected-only",
+      "detail": "Configured SSH hosts (names only).",
+      "credentialNames": [],
+      "manual": "Review hosts; quarantine the config manually if unrecognised."
+    },
+    {
+      "id": "ssh-key-24",
+      "category": "ssh-key",
+      "agent": "SSH",
+      "name": "id_ed25519",
+      "location": "examples/fake-home/.ssh/id_ed25519",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "SSH private key (contents never read into report). Quarantine moves it with restricted permissions; rotate/revoke on servers.",
+      "credentialNames": []
+    },
+    {
+      "id": "cloud-profile-25",
+      "category": "cloud-profile",
+      "agent": "AWS",
+      "name": "default, prod",
+      "location": "examples/fake-home/.aws/credentials",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "AWS credentials file present (values never read into report). Quarantine moves it; rotate keys in IAM.",
+      "credentialNames": []
+    },
+    {
+      "id": "cloud-profile-26",
+      "category": "cloud-profile",
+      "agent": "GCP",
+      "name": "gcloud config",
+      "location": "examples/fake-home/.config/gcloud",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-dir",
+      "detail": "Google Cloud CLI credentials/config. Quarantine moves the directory; revoke sessions in Google account.",
+      "credentialNames": []
+    },
+    {
+      "id": "cloud-profile-27",
+      "category": "cloud-profile",
+      "agent": "Azure",
+      "name": "azure config",
+      "location": "examples/fake-home/.azure",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-dir",
+      "detail": "Azure CLI credentials/config. Quarantine moves the directory; revoke sessions in Entra ID.",
+      "credentialNames": []
+    },
+    {
+      "id": "cloud-profile-28",
+      "category": "cloud-profile",
+      "agent": "Kubernetes",
+      "name": "kubeconfig",
+      "location": "examples/fake-home/.kube/config",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "Kubernetes cluster credentials. Quarantine moves it; rotate cluster credentials.",
+      "credentialNames": []
+    },
+    {
+      "id": "git-credential-29",
+      "category": "git-credential",
+      "agent": "Git",
+      "name": "credential helper configured",
+      "location": "examples/fake-home/.gitconfig",
+      "risk": "high",
+      "score": 25,
+      "action": "detected-only",
+      "detail": "Git may store/retrieve credentials via helper.",
+      "credentialNames": [],
+      "manual": "Run: git credential-manager erase / review helper; rotate tokens on host."
+    },
+    {
+      "id": "git-credential-30",
+      "category": "git-credential",
+      "agent": "Git",
+      "name": ".git-credentials (plaintext store)",
+      "location": "examples/fake-home/.git-credentials",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "Plaintext stored git credentials. Quarantine moves it; rotate every token inside via provider.",
+      "credentialNames": []
+    },
+    {
+      "id": "registry-token-31",
+      "category": "registry-token",
+      "agent": "npm",
+      "name": ".npmrc",
+      "location": "examples/fake-home/.npmrc",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "npm registry credential present (value never printed). Quarantine moves file; revoke token at registry.",
+      "credentialNames": []
+    },
+    {
+      "id": "registry-token-32",
+      "category": "registry-token",
+      "agent": "PyPI",
+      "name": ".pypirc",
+      "location": "examples/fake-home/.pypirc",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "PyPI registry credential present (value never printed). Quarantine moves file; revoke token at registry.",
+      "credentialNames": []
+    },
+    {
+      "id": "registry-token-33",
+      "category": "registry-token",
+      "agent": "Docker registry",
+      "name": ".docker/config.json",
+      "location": "examples/fake-home/.docker/config.json",
+      "risk": "critical",
+      "score": 40,
+      "action": "quarantine-file",
+      "detail": "Docker registry registry credential present (value never printed). Quarantine moves file; revoke token at registry.",
+      "credentialNames": []
+    },
+    {
+      "id": "env-secret-34",
+      "category": "env-secret",
+      "agent": "Shell/dotfiles",
+      "name": ".env",
+      "location": "examples/fake-home/.env",
+      "risk": "high",
+      "score": 25,
+      "action": "detected-only",
+      "detail": "Secret-bearing variables referenced (names only, values never read into report).",
+      "credentialNames": [
+        "DATABASE_PASSWORD",
+        "OPENAI_API_KEY"
+      ],
+      "manual": "Rotate each named credential at its provider; then update the file."
+    },
+    {
+      "id": "scheduled-35",
+      "category": "scheduled",
+      "agent": "systemd user",
+      "name": "agent-sync.service",
+      "location": "examples/fake-home/.config/systemd/user/agent-sync.service",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "User service/timer: runs automatically. Quarantine moves the unit; run systemctl --user daemon-reload after.",
+      "credentialNames": []
+    },
+    {
+      "id": "scheduled-36",
+      "category": "scheduled",
+      "agent": "cron",
+      "name": ".crontab",
+      "location": "examples/fake-home/.crontab",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "Scheduled commands. Quarantine moves the file.",
+      "credentialNames": []
+    },
+    {
+      "id": "vpn-37",
+      "category": "vpn",
+      "agent": "OpenVPN",
+      "name": "work.ovpn",
+      "location": "examples/fake-home/.config/openvpn/work.ovpn",
+      "risk": "medium",
+      "score": 12,
+      "action": "quarantine-file",
+      "detail": "VPN profile/config. Quarantine moves it.",
+      "credentialNames": []
+    },
+    {
+      "id": "vpn-38",
+      "category": "vpn",
+      "agent": "WireGuard",
+      "name": "wg0.conf",
+      "location": "examples/fake-home/.config/wireguard/wg0.conf",
+      "risk": "high",
+      "score": 25,
+      "action": "quarantine-file",
+      "detail": "WireGuard config may contain private keys (never printed). Quarantine moves it; rotate keys.",
+      "credentialNames": []
+    },
+    {
+      "id": "global-tool-39",
+      "category": "global-tool",
+      "agent": "pipx",
+      "name": "some-tool",
+      "location": "examples/fake-home/.local/pipx/venvs/some-tool",
+      "risk": "low",
+      "score": 4,
+      "action": "detected-only",
+      "detail": "Globally installed tool. Review provenance.",
+      "credentialNames": [],
+      "manual": "Uninstall via its package manager if unrecognised."
+    }
+  ],
+  "rotationChecklist": [
+    "Rotate/revoke credential API_KEY at its provider (value was never printed).",
+    "Rotate/revoke credential DATABASE_PASSWORD at its provider (value was never printed).",
+    "Rotate/revoke credential GITHUB_TOKEN at its provider (value was never printed).",
+    "Rotate/revoke credential OPENAI_API_KEY at its provider (value was never printed).",
+    "Remove quarantined SSH public keys from servers' authorized_keys and issue fresh keys.",
+    "Revoke cloud CLI sessions/tokens (AWS IAM, Google account, Entra ID) and re-login with MFA.",
+    "Revoke npm/PyPI/Docker registry tokens and issue scoped replacements.",
+    "Review browser extension permissions; change passwords for sessions extensions could read.",
+    "Re-enable items one by one with restore --only <id>, verifying each is recognised and needed."
+  ],
+  "inputHashes": {
+    "examples/fake-home/.codex/config.toml": "9190833c59a2982476e40474124ae2e0b8e3d1e615a4e987995cab734ee1cb1a",
+    "examples/fake-home/.claude/settings.json": "72bd201f6da42d8ce8a02c167493785ad4fe4d750923dddc5dc364fa9c5815f2",
+    "examples/fake-home/project/.mcp.json": "adbae14b3f77e7de8c64817d343e5dae521ef3e6d5782d44177235ded122b6a0",
+    "examples/fake-home/.cursor/mcp.json": "6cde91bc9b4b770e66f2e492159adcc09af2f712085bde1b3426272dd7637074",
+    "examples/fake-home/.gemini/settings.json": "b454374d9ea6f4f8c47b94eeb1cce482d948d38a7bce1e4dfa278976a552da59",
+    "examples/fake-home/project/.vscode/mcp.json": "f7e27da20171143e4fd4ed5a3b03bbef796372096cf19575fb5c43a27ca415b7",
+    "examples/fake-home/.codeium/windsurf/mcp_config.json": "2b6086e0c27b23e8ee47947138c0be251dbb35b77fb966a6bae88c970569d046",
+    "examples/fake-home/.config/devin/mcp_config.json": "ecacaa9a7bb952c2d8d079c2cde6ad3fa4320739049bd538f23f07a4189e3e5a",
+    "examples/fake-home/.copilot/mcp-config.json": "886c2e4878f71ed7f8e5cf0fb98986e03c66f041b51fd7b8d37aa91c0aa3b741",
+    "examples/fake-home/.cursor/hooks.json": "420a9c2ede97ebc2dce762a8e12a1e39802b3d044bb30e54bc37b5e856837d94",
+    "examples/fake-home/.cursor/cli-config.json": "6b5ebea030b9f28d5a6e9907706160c99e9a13c123519c7d4e1447e698308e4b",
+    "examples/fake-home/.mozilla/firefox/abc.default/extensions/fake@example.invalid.xpi": "b5d54c39e66671c9731b9f471e585d8262cd4f54963f0c93082d8dcf334d4c78",
+    "examples/fake-home/.ssh/authorized_keys": "d7f46d689297e84f41918a6f88eeb4520dfd257a7bfaabc9f188360815e474ff",
+    "examples/fake-home/.ssh/config": "aa48b8d1d78c4ada88f59f223672b7558897b97926810fe5636a0ea25d30b6c0",
+    "examples/fake-home/.ssh/id_ed25519": "9aa6c8445d92905d6d3f47da2614d13d7adc5ff1f62af7e4468e4954f0b5a954",
+    "examples/fake-home/.aws/credentials": "62b74dd1499bc277bf95920f1f9dc3dba53669734f6a31ac2a5a58d7bf98d689",
+    "examples/fake-home/.kube/config": "776ae142428e754b67d7d6e3dfdbe1b448f0bac355d8fa24ec9471e21d90b432",
+    "examples/fake-home/.gitconfig": "4248eea7189d9a9172202a1fd3d1149b780b4e407d4b18e38df455c26f83a712",
+    "examples/fake-home/.git-credentials": "3151f155367dd06705430e3a71aae241a3893c643528c6a09211ad7e9e5aae68",
+    "examples/fake-home/.npmrc": "4c4c27c36ac14fc0edc7543d4ea02aa80d7c1478bdbdbdf05200170940da2d85",
+    "examples/fake-home/.pypirc": "9127782c0c70cc92698cded72b39ecc2180b4a9c57eb879048100998e869d9d4",
+    "examples/fake-home/.docker/config.json": "2030b1c545f83c0564e97694634376bbb3c6c53da029286cc184920b245dd2f8",
+    "examples/fake-home/.env": "596aac90386ff7c1ba84bb42c4173bf5094f1a0c99fd5e0ec469cd3f5d9aae79",
+    "examples/fake-home/.config/systemd/user/agent-sync.service": "d4fded2cad024081ba5944d682e2edad1ba9832d97c2111bb07d1d323d735330",
+    "examples/fake-home/.crontab": "4ac1972d03a729b4c5e6b443b70fc4d5397f434321f381608485d7825998e035",
+    "examples/fake-home/.config/openvpn/work.ovpn": "0c98ae374b72eaf38c61ec07f3b731b50d0b595689a44d1b6750659b47b74421",
+    "examples/fake-home/.config/wireguard/wg0.conf": "3197746a15711b555a700d0e81edd1a2f8e270fa13fd4ef0f8d4a85e01fa3275"
+  }
+}
