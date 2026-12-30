@@ -6,7 +6,7 @@
   "bugs": {
     "url": "https://github.com/Ajayprakashk7/access-quarantine/issues"
   },
-  "description": "Preventive machine-access hygiene: inventory every access grant (AI agents, MCP, browser extensions, SSH, cloud, registries, scheduled tasks), baseline it, diff new grants, policy/review expiry, CI gate, reversible quarantine fallback. Secret values never printed.",
+  "description": "Preventive machine-access hygiene: inventory known local access surfaces (AI agents, MCP, browser extensions, SSH, cloud, registries, scheduled tasks), baseline it, diff new grants, policy/review expiry, CI gate, reversible quarantine fallback. Reports are private and redacted on a best-effort basis.",
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
@@ -22,6 +22,7 @@
   },
   "files": [
     "dist",
+    "assets/readme-banner.png",
     "skills",
     "examples",
     "docs",
@@ -57,5 +58,5 @@
   },
   "type": "module",
   "types": "./dist/index.d.ts",
-  "version": "1.3.0"
+  "version": "1.3.1"
 }

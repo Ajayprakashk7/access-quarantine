@@ -4,9 +4,11 @@ Attacker gains code execution via malicious skill/plugin/MCP server/browser exte
 
 access-quarantine assumes the local user running it is trusted and the machine is not fully root-compromised. It inventories known access surfaces, quarantines reversibly, and produces evidence. It does not: revoke provider-side keys, kill processes, inspect secret values, detect unknown persistence, or replace EDR/forensics. Quarantine directory is mode 0700, backups 0600. Restore verifies hashes and refuses overwrites.
 
-Moved/stripped config != revoked grant and != stopped process: provider-side credentials remain valid until rotated/revoked, and already-running agents/containers keep running until stopped separately. Reports carry names/hosts only — never command arguments, URL query/userinfo, or process command lines.
+Moved/stripped config != revoked grant and != stopped process: provider-side credentials remain valid until rotated/revoked, and already-running agents/containers keep running until stopped separately. Reports omit known secret values and command arguments, URL query/userinfo, and process command lines. Arbitrary sensitive path/name formats may be missed; keep reports private.
 
-## Honest boundaries (v1.3)
+## Honest boundaries (v1.3.1)
+
+Apply/restore have been qualified on synthetic fixtures only; live incident workflows and provider revocation have not been qualified.
 
 - **Same-UID self-bypass:** anything running as you can read the quarantine backups, delete the lock, edit the manifest, or simply re-create access. This is preventive hygiene and incident evidence, not a security boundary against code already running as you. Restore is not gated by a password because a same-UID attacker could bypass that too; protect the account itself (OS login, disk encryption, least-privilege users).
 - **Live processes persist:** quarantining config does not stop running agents/containers or revoke provider grants. Explicit --live inventory may list agent-like processes/containers (names only); static inventory does not; stop and rotate separately. `verify` proves config absence, not process death.

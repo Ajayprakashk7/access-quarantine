@@ -2,7 +2,7 @@
 
 ![access-quarantine](assets/readme-banner.png)
 
-**Preventive access hygiene for your whole machine.** People now install skills, tools, plugins and MCP connections on an AI's say-so, handing over credentials without limits — and nobody can answer "what access does this machine actually have?" access-quarantine inventories every access grant (AI agents, MCP servers, skills, plugins, hooks, permission allowlists, browser extensions, SSH keys, cloud credentials, registry tokens, scheduled tasks, VPN profiles), baselines it, and warns on every new grant — before an incident, while you still control it.
+**Preventive access hygiene for your whole machine.** People now install skills, tools, plugins and MCP connections on an AI's say-so, handing over credentials without limits — and nobody can answer "what access does this machine actually have?" access-quarantine inventories known local access surfaces (AI agents, MCP servers, skills, plugins, hooks, permission allowlists, browser extensions, SSH keys, cloud credentials, registry tokens, scheduled tasks, VPN profiles), baselines it, and warns on every new grant — before an incident, while you still control it.
 
 ## Preventive workflow (the headline)
 
@@ -32,15 +32,14 @@ isolated environment variables.
 
 ## Incident fallback
 
-If something does go wrong, `panic` reversibly quarantines local access paths
-(dry-run by default) and `restore` puts them back item by item.
+`panic` plans reversible local configuration quarantine (dry-run by default), and `restore` restores selected entries. **Apply and restore are qualified on synthetic fixtures only; do not run them on real access paths or during active compromise.** No containment or remote revocation is certified.
 
 ## Safety invariants
 
 - **Dry-run by default.** `panic` changes nothing until `--apply --all` or `--apply --only <id>`.
 - **Never deletes.** Quarantine moves files/dirs or strips config keys, keeping timestamped backups + manifest + audit log with SHA-256 hashes.
 - **Reversible.** `restore <manifest-id> [--only <id>]` puts everything back, hash-verified, refusing to overwrite.
-- **Secret values are never printed, logged, or stored in manifest/journal** — credential names and locations only; restore re-extracts fragments from the hash-verified private backup.
+- **Private reports and backups.** Known sensitive identifiers are redacted or manual-only; arbitrary secret formats may not be recognized. Do not share real reports or manifests. Restore re-extracts fragments from the hash-verified private backup.
 - **Content-bound item ids.** Selecting an id approves that exact item in that exact file content; if config changed since your scan, the stale id is rejected.
 - **Fail-closed CLI.** Unknown/missing flag values error out — a missing `--only` value can never mean "restore all".
 - **No network. No process killing** (running agents/containers are listed, detected-only).
@@ -51,16 +50,11 @@ If something does go wrong, `panic` reversibly quarantines local access paths
 ```bash
 git clone https://github.com/Ajayprakashk7/access-quarantine && cd access-quarantine
 npm install && npm run build
-node dist/cli.js scan                       # inventory + risk report (read-only)
-node dist/cli.js panic                      # dry-run: what would be quarantined
-node dist/cli.js panic --apply --all        # quarantine everything quarantinable
-node dist/cli.js status                     # manifests
-node dist/cli.js restore <manifest-id>      # put it all back
-node dist/cli.js verify <manifest-id>        # post-quarantine proof
-node dist/cli.js restore <manifest-id> --only <id-from-scan>   # or one item (ids are content-bound)
+node dist/cli.js scan --home examples/fake-home --project examples/fake-home/project --no-live
+# Do not use the real machine as a fixture. Copy examples/fake-home first.
 ```
 
-npm package not yet published — clone-and-run for now.
+The npm registry package is not published. Use the GitHub release tarball (verify SHA-256 in its release assets) or clone-and-run.
 
 ## Sample (fictional fixture, `npm run example`)
 
@@ -102,7 +96,7 @@ Honest comparison (checked 2026-12-30):
 | MCP firewalls/sandboxes | Govern/contain agents launched through them | Blind to everything already installed outside them |
 | Process kill switches | Stop running agents | Leave rogue MCP servers, skills, allowlists and credentials in place |
 
-access-quarantine is the offline, no-token, never-executes-scanned-code combination: **whole-machine preventive inventory + content-bound baseline diff/policy + reversible quarantine with post-quarantine proof**. It is shallower than Snyk on MCP threat semantics — use both if you need depth. Borrowed ideas and licence checks: [docs/credits.md](docs/credits.md).
+access-quarantine is the offline, no-token, never-executes-scanned-code combination: **known-surface preventive inventory + content-bound baseline diff/policy + reversible quarantine with post-quarantine proof**. It is shallower than Snyk on MCP threat semantics — use both if you need depth. Borrowed ideas and licence checks: [docs/credits.md](docs/credits.md).
 
 ## Incident runbook
 
@@ -122,19 +116,19 @@ See [docs/enterprise-runbook.md](docs/enterprise-runbook.md): scan, panic --appl
 | Live processes/containers/crontab (CLI) | ✅ | ✅ | partial | detected-only, never killed |
 | Keychain / credential helpers | detected-only | detected-only | detected-only | manual |
 
-Windows/macOS paths are implemented and fixture-tested on Linux CI; they are not yet validated on real Windows/macOS machines. A CLEAN verdict means "nothing found in scanned locations", never "machine is safe".
+macOS and Linux fixture suites passed independently; Windows and live-host discovery/containment are not qualified. A CLEAN verdict means "nothing found in scanned locations", never "machine is safe". Coverage gaps prevent blanket apply.
 
 ## Development
 
 ```bash
-npm test   # 92 tests, fixture fake-home, panic/restore round-trip
+npm test   # 115 tests, fixture fake-home, panic/restore round-trip
 ```
 
-MIT. Fictional fixtures only; never run `--apply` on a machine you do not own.
+MIT. Apply and restore: synthetic fixtures only.
 
 ## Safety model
 
-- Reports contain names only: no secret values, no MCP command arguments, no URL path/query/userinfo, no process/container command lines.
+- Reports omit known sensitive values, command arguments, URL path/query/userinfo and process/container command lines; arbitrary secrets can still be present in unrecognized names or paths. Keep reports private.
 - Before any mutation, an atomic private journal (0600, inside a 0700 quarantine directory) records planned items, hashes, identities and permissions; a receipt updates it after each item. Identity/hash are re-verified immediately before and after every action; anything changed or unverifiable fails closed and is reported as an explicit partial outcome (nonzero exit).
 - Selective JSON restore merges only the selected key back into the current file: unselected items stay stripped, later edits are preserved, and conflicts refuse rather than overwrite.
 - Quarantine is local configuration only. It does not revoke provider-side grants/credentials and does not stop running processes — rotate credentials and stop agents separately.
