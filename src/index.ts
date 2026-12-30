@@ -50,33 +50,51 @@ function transportLabel(cfg: any): string {
   return "unknown transport";
 }
 export const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
-const exists = (p: string) => { try { fs.lstatSync(p); return true; } catch { return false; } };
-const isDir = (p: string) => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } };
-const isLink = (p: string) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+/** Reject intermediate symbolic links before even opening the final object.
+ * Final symlinks can be identified/moved as links, never dereferenced.
+ * Node has no openat/O_PATH API, so this is a fail-closed best effort, not
+ * an atomic confinement guarantee against a concurrent same-UID adversary. */
+function assertNoSymlinkAncestors(p: string) {
+  const abs=path.resolve(p), parent=path.dirname(abs);
+  let cur=path.parse(parent).root;
+  for (const part of parent.slice(cur.length).split(path.sep).filter(Boolean)) {
+    cur=path.join(cur,part);
+    let st: fs.Stats;
+    try { st=fs.lstatSync(cur); } catch(e:any) { if(e.code==="ENOENT") return; throw e; }
+    if(st.isSymbolicLink() || !st.isDirectory()) throw new Error("Unsafe intermediate path component; refusing access.");
+  }
+}
+function safeLstat(p:string) { assertNoSymlinkAncestors(p); return fs.lstatSync(p); }
+const exists = (p: string) => { try { safeLstat(p); return true; } catch { return false; } };
+const isDir = (p: string) => { try { return safeLstat(p).isDirectory(); } catch { return false; } };
+const isLink = (p: string) => { try { return safeLstat(p).isSymbolicLink(); } catch { return false; } };
 const MAX_READ = 2 * 1024 * 1024;
-/** Read only regular files, never follow symlinks, never block on FIFOs/devices, cap size.
- *  A symlinked config pointing at /etc/shadow or /dev/zero must not be read by a scanner. */
+function sameStat(a:fs.Stats,b:fs.Stats) { return a.dev===b.dev && a.ino===b.ino && a.mode===b.mode && a.size===b.size && a.mtimeMs===b.mtimeMs && a.ctimeMs===b.ctimeMs; }
+/** Read regular files only, with no-follow, nonblocking open and identity checks. */
 function readSafe(p: string, max = MAX_READ): string | null {
   let fd: number;
+  let before:fs.Stats;
   try {
-    const st = fs.lstatSync(p);
-    if (!st.isFile() || st.size > max) return null;
-    const flags = fs.constants.O_RDONLY | ((fs.constants as any).O_NOFOLLOW || 0);
-    fd = fs.openSync(p, flags);
+    before=safeLstat(p);
+    if (!before.isFile() || before.size > max) return null;
+    const flags=fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+    fd=fs.openSync(p,flags);
   } catch { return null; }
   try {
-    const buf = Buffer.alloc(max + 1); let off = 0;
-    while (off <= max) { const n = fs.readSync(fd, buf, off, max + 1 - off, null); if (!n) break; off += n; }
-    if (off > max) return null;
-    return buf.subarray(0, off).toString("utf8");
-  } catch { return null; } finally { try { fs.closeSync(fd); } catch {} }
+    const opened=fs.fstatSync(fd);
+    if(!opened.isFile() || !sameStat(before,opened))return null;
+    const buf=Buffer.alloc(max+1);let off=0;
+    while(off<=max){const n=fs.readSync(fd,buf,off,max+1-off,null);if(!n)break;off+=n;}
+    if(off>max || !sameStat(opened,fs.fstatSync(fd)) || !sameStat(opened,safeLstat(p)))return null;
+    return buf.subarray(0,off).toString("utf8");
+  } catch{return null;} finally{try{fs.closeSync(fd);}catch{}}
 }
 const read = (p: string) => readSafe(p) ?? "";
-const list = (p: string) => { try { if (isLink(p) || !isDir(p)) return [] as string[]; return fs.readdirSync(p).sort().slice(0, 10000); } catch { return [] as string[]; } };
+const list = (p: string) => { try { if(isLink(p)||!isDir(p))return [] as string[];return fs.readdirSync(p).sort().slice(0,10000); } catch{return [] as string[];} };
 function item(category: string, agent: string, name: string, location: string, risk: Risk, action: Action, detail: string, credentialNames: string[] = [], jsonKeys?: string[], manual?: string): Item {
   const score = { critical: 40, high: 25, medium: 12, low: 4 }[risk];
   // Provisional id; scan() assigns stable content-derived ids after dedupe.
-  return { id: category, category, agent: sanitizeText(agent), name: redactText(name) || "[unnamed]", location: sanitizeText(location), risk, score, action, detail: redactText(detail), credentialNames: [...new Set(credentialNames.filter(n => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(n)))].sort(), jsonKeys, manual: manual ? redactText(manual) : manual };
+  return { id: category, category, agent: sanitizeText(agent), name: redactText(name) || "[unnamed]", location, risk, score, action, detail: redactText(detail), credentialNames: [...new Set(credentialNames.filter(n => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(n)))].sort(), jsonKeys, manual: manual ? redactText(manual) : manual };
 }
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /** Parse JSON, tolerating BOM and JSONC (comments/trailing commas) for inventory.
@@ -201,9 +219,21 @@ export function scan(opts: ScanOptions = {}): Report {
   const home = path.resolve(opts.home || os.homedir());
   const project = path.resolve(opts.project || process.cwd());
   const platform = opts.platform || process.platform;
+  for (const root of [home,project]) {
+    assertNoSymlinkAncestors(root);
+    const st=fs.lstatSync(root);
+    if (!st.isDirectory() || st.isSymbolicLink()) throw new Error("Scan root must be a real directory; refusing symlink root.");
+  }
+
   const items: Item[] = []; const hashes: Record<string, string> = {};
   const H = (...p: string[]) => path.join(home, ...p);
   const P = (...p: string[]) => path.join(project, ...p);
+  // A blocked intermediate root is an observation, not clean coverage.
+  for (const root of [...new Set([home,project])]) for (const sub of [".claude",".codex",".agents",".cursor",".gemini",".vscode",".config",".ssh",".aws",".azure",".kube",".docker",".mozilla","Library","AppData",".codeium",".copilot",".local"]) {
+    const loc=path.join(root,sub);
+    if(isLink(loc))items.push(item("coverage-gap","Scanner",sub,loc,"high","detected-only","Known access root is a symbolic link; its contents were not inspected.",[],undefined,"Review the target separately only if explicitly authorized."));
+  }
+
 
   // --- AI agents ---
   scanMcpJson(items, H(".claude.json"), "Claude Code", "~/.claude.json");
@@ -495,18 +525,13 @@ export function scan(opts: ScanOptions = {}): Report {
     if (s.findings.length) { it.detail = redactText(`${it.detail} Content risk scan: ${s.findings.join("; ")}.`);
       if (RISK_RANK[s.risk] > RISK_RANK[it.risk]) { it.risk = s.risk; it.score = { critical: 40, high: 25, medium: 12, low: 4 }[s.risk]; } }
   }
-  // Stable, content-bound ids: selecting an id approves that exact item in that
-  // exact file content. If the config changed since the scan the user saw, the
-  // rescan produces a different id and the stale --only is rejected as unknown.
+  // Hash-bound identities for quarantinable entries. Unhashable/unsafe paths
+  // remain visible but cannot be automatically quarantined.
   for (const it of items) {
-    let fingerprint = "";
-    try {
-      const st = fs.lstatSync(it.location);
-      fingerprint = it.category.startsWith("ai-") && st.isFile()
-        ? sha256(readSafe(it.location) ?? `${st.size}:${st.mtimeMs}:${st.ino}`)
-        : `${st.size}:${Math.round(st.mtimeMs)}:${st.ino}:${st.mode}`;
-    } catch { fingerprint = "detected"; }
-    it.id = `${it.category}-${sha256([it.category, it.agent, it.name, it.location, it.action, (it.jsonPath || []).join("/"), fingerprint].join("|")).slice(0, 12)}`;
+    if (it.action!=="detected-only") {
+      try { it.id=itemIdentity(it,capture(it.location)); }
+      catch { it.action="detected-only";it.detail+=" Exact local content identity unavailable; automatic quarantine refused.";it.manual="Inspect this location manually, only if authorized.";it.id=itemIdentity(it); }
+    } else it.id=itemIdentity(it);
   }
   const riskCounts: Record<Risk, number> = { critical: 0, high: 0, medium: 0, low: 0 };
   const counts: Record<string, number> = {};
@@ -522,7 +547,7 @@ export function scan(opts: ScanOptions = {}): Report {
   ];
   const nowMs = Date.now();
   for (const it of items) {
-    try { const st = fs.lstatSync(it.location); it.lastModified = st.mtime.toISOString();
+    try { const st = safeLstat(it.location); it.lastModified = st.mtime.toISOString();
       const ageDays = Math.floor((nowMs - st.mtimeMs) / 86400000);
       if (ageDays >= 180) it.staleHint = `not modified in ${ageDays} days (mtime evidence only — not proof of non-use; review before removing)`;
     } catch {}
@@ -537,12 +562,18 @@ export function quarantineDir(home: string) { return path.join(home, ".access-qu
 
 // --- Atomic private writes, identity + hash verification ---
 function fsyncDir(dir: string) { try { const fd = fs.openSync(dir, "r"); fs.fsyncSync(fd); fs.closeSync(fd); } catch {} }
-function writeAtomic(file: string, data: string, mode = 0o600) {
-  const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
-  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | ((fs.constants as any).O_NOFOLLOW || 0);
-  const fd = fs.openSync(tmp, flags, mode);
-  try { fs.fchmodSync(fd, mode); fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file); fsyncDir(path.dirname(file));
+function writeAtomic(file:string,data:string,mode=0o600,expected?:Capture|null) {
+  assertNoSymlinkAncestors(file);
+  const tmp=`${file}.tmp-${process.pid}-${randomUUID()}`;
+  const flags=fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|(fs.constants.O_NOFOLLOW||0);
+  const fd=fs.openSync(tmp,flags,mode);
+  try {fs.fchmodSync(fd,mode);fs.writeFileSync(fd,data);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  try {
+    assertNoSymlinkAncestors(file);
+    if(expected===null){fs.linkSync(tmp,file);fs.unlinkSync(tmp);}
+    else {if(expected)verifyUnchanged(file,expected,"Destination");fs.renameSync(tmp,file);}
+    fsyncDir(path.dirname(file));
+  }catch(e){try{fs.unlinkSync(tmp);}catch{}throw e;}
 }
 /** Create/validate a private dir chain: refuse symlinked components (planted-link attack). */
 function ensurePrivateDir(dir: string) {
@@ -556,56 +587,99 @@ function ensurePrivateDir(dir: string) {
   fs.mkdirSync(abs, { recursive: true, mode: 0o700 });
   try { fs.chmodSync(abs, 0o700); } catch {}
 }
-function kindOf(p: string): "file" | "dir" | "symlink" { const st = fs.lstatSync(p); return st.isSymbolicLink() ? "symlink" : st.isDirectory() ? "dir" : "file"; }
-function hashFile(p: string): string {
-  const h = createHash("sha256"); const fd = fs.openSync(p, fs.constants.O_RDONLY | ((fs.constants as any).O_NOFOLLOW || 0));
-  try { const buf = Buffer.alloc(65536); let n; while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) h.update(buf.subarray(0, n)); }
-  finally { fs.closeSync(fd); }
+type Kind="file"|"dir"|"symlink";
+type Capture={kind:Kind;mode:number;identity:{dev:number;ino:number};hash:string};
+function kindOf(p:string):Kind {
+  const st=safeLstat(p);
+  if(st.isSymbolicLink())return "symlink";
+  if(st.isDirectory())return "dir";
+  if(st.isFile())return "file";
+  throw new Error("Unsupported non-regular path; refusing to read/hash.");
+}
+const MAX_HASH_BYTES=256*1024*1024;
+const MAX_HASH_ENTRIES=20000;
+type HashBudget={bytes:number;entries:number;depth:number};
+function hashFile(p:string,budget:HashBudget={bytes:0,entries:0,depth:0}):string {
+  const before=safeLstat(p);
+  if(!before.isFile() || before.size+budget.bytes>MAX_HASH_BYTES)throw new Error("Unsupported or oversized file; refusing to hash.");
+  const fd=fs.openSync(p,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
+  const h=createHash("sha256");
+  try {
+    const opened=fs.fstatSync(fd);
+    if(!opened.isFile() || !sameStat(before,opened))throw new Error("File changed before hash.");
+    const buf=Buffer.alloc(65536);let n;
+    while((n=fs.readSync(fd,buf,0,buf.length,null))>0){budget.bytes+=n;if(budget.bytes>MAX_HASH_BYTES)throw new Error("Hash byte limit exceeded.");h.update(buf.subarray(0,n));}
+    if(!sameStat(opened,fs.fstatSync(fd)) || !sameStat(opened,safeLstat(p)))throw new Error("File changed during hash.");
+  }finally{fs.closeSync(fd);}
   return h.digest("hex");
 }
-function hashPath(p: string): string {
-  const k = kindOf(p);
-  if (k === "symlink") return sha256(JSON.stringify(["symlink", fs.readlinkSync(p)]));
-  if (k === "file") return hashFile(p);
-  const entries: string[] = [];
-  const walk = (d: string, rel: string) => {
-    for (const n of fs.readdirSync(d).sort()) {
-      if (entries.length > 200000) throw new Error("Directory too large to hash-verify; failing closed.");
-      const c = path.join(d, n); const r = rel ? `${rel}/${n}` : n; const ck = kindOf(c);
-      entries.push(JSON.stringify([r, ck, fs.lstatSync(c).mode & 0o7777, ck === "dir" ? "" : hashPath(c)]));
-      if (ck === "dir") walk(c, r);
+function hashPath(p:string,budget:HashBudget={bytes:0,entries:0,depth:0}):string {
+  const before=safeLstat(p);const k=kindOf(p);
+  if(++budget.entries>MAX_HASH_ENTRIES)throw new Error("Tree entry limit exceeded.");
+  if(k==="symlink"){const link=fs.readlinkSync(p);if(!sameStat(before,safeLstat(p)))throw new Error("Symlink identity changed.");return sha256(JSON.stringify(["symlink",link]));}
+  if(k==="file")return hashFile(p,budget);
+  if(++budget.depth>64)throw new Error("Tree nesting limit exceeded.");
+  const entries:string[]=[];
+  try{
+    for(const n of fs.readdirSync(p).sort()){
+      const c=path.join(p,n),cs=safeLstat(c),ck=kindOf(c);
+      const hash=hashPath(c,budget);
+      if(!sameStat(cs,safeLstat(c)))throw new Error("Tree entry changed during hash.");
+      entries.push(JSON.stringify([n,ck,cs.mode&0o7777,hash]));
     }
-  };
-  walk(p, ""); return sha256(entries.join("\n"));
+    if(!sameStat(before,safeLstat(p)))throw new Error("Directory changed during hash.");
+    return sha256(entries.join("\n"));
+  }finally{budget.depth--;}
 }
-function capture(p: string) { const st = fs.lstatSync(p); return { kind: kindOf(p), mode: st.mode & 0o7777, identity: { dev: st.dev, ino: st.ino }, hash: hashPath(p) }; }
-function verifyUnchanged(p: string, cap: ReturnType<typeof capture>, what: string) {
-  let now: ReturnType<typeof capture>;
-  try { now = capture(p); } catch { throw new Error(`${what} vanished before action; failing closed.`); }
-  if (now.identity.dev !== cap.identity.dev || now.identity.ino !== cap.identity.ino || now.hash !== cap.hash)
-    throw new Error(`${what} changed since journal was written; failing closed, nothing done to it.`);
+function capture(p:string):Capture {
+ const before=safeLstat(p),kind=kindOf(p),hash=hashPath(p);
+ if(!sameStat(before,safeLstat(p)))throw new Error("Path changed during capture.");
+ return {kind,mode:before.mode&0o7777,identity:{dev:before.dev,ino:before.ino},hash};
 }
-function moveVerified(src: string, dst: string, cap: ReturnType<typeof capture>) {
-  if (exists(dst)) throw new Error(`Refusing to overwrite existing ${dst}.`);
+function itemIdentity(it:Item,cap?:Capture):string {
+ const fingerprint=cap?JSON.stringify([cap.kind,cap.mode,cap.identity.dev,cap.identity.ino,cap.hash]):"detected";
+ return `${it.category}-${sha256(JSON.stringify([it.category,it.agent,it.name,it.location,it.action,it.jsonPath||[],(it as any).selectorHash||"",(it as any).identityHash||"",fingerprint])).slice(0,24)}`;
+}
+function verifyUnchanged(p:string,cap:Capture,what:string) {
+ let now:Capture;
+ try{now=capture(p);}catch{throw new Error(`${what} vanished or became unsafe before action; failing closed.`);}
+ if(now.kind!==cap.kind||now.mode!==cap.mode||now.identity.dev!==cap.identity.dev||now.identity.ino!==cap.identity.ino||now.hash!==cap.hash)throw new Error(`${what} changed since journal was written; failing closed, nothing done to it.`);
+}
+function moveVerified(src:string,dst:string,cap:Capture) {
+  assertNoSymlinkAncestors(src);assertNoSymlinkAncestors(dst);
+  verifyUnchanged(src,cap,"Move source");
+  if(exists(dst))throw new Error("Destination already exists; refusing overwrite.");
   try {
-    if (cap.kind === "file") { fs.linkSync(src, dst); fs.unlinkSync(src); } // atomic no-overwrite, same volume
-    else if (cap.kind === "symlink") { fs.symlinkSync(fs.readlinkSync(src), dst); fs.unlinkSync(src); }
-    else fs.renameSync(src, dst);
-  } catch (e: any) {
-    if (e.code !== "EXDEV" && e.code !== "EPERM") throw e;
-    try {
-      fs.cpSync(src, dst, { recursive: true, dereference: false, preserveTimestamps: true, errorOnExist: true });
-      if (hashPath(dst) !== cap.hash) throw new Error("Copy verification failed; original left in place.");
-      // fsync copied files before removing original (cross-volume durability)
-      const syncWalk = (d: string) => { if (kindOf(d) === "file") { const fd = fs.openSync(d, "r"); fs.fsyncSync(fd); fs.closeSync(fd); }
-        else if (kindOf(d) === "dir") { for (const n of fs.readdirSync(d)) syncWalk(path.join(d, n)); fsyncDir(d); } };
-      syncWalk(dst);
-    } catch (err) { try { fs.rmSync(dst, { recursive: true, force: true }); } catch {} throw err; }
-    fs.rmSync(src, { recursive: true });
+    if(cap.kind==="file"){
+      fs.linkSync(src,dst);
+      const linked=capture(dst);
+      if(linked.identity.dev!==cap.identity.dev||linked.identity.ino!==cap.identity.ino||linked.hash!==cap.hash)throw new Error("Linked backup mismatch; source retained.");
+      verifyUnchanged(src,cap,"Move source");
+      assertNoSymlinkAncestors(src);fs.unlinkSync(src);
+    }else if(cap.kind==="symlink"){
+      const target=fs.readlinkSync(src);fs.symlinkSync(target,dst);
+      if(hashPath(dst)!==cap.hash)throw new Error("Link backup mismatch; source retained.");
+      verifyUnchanged(src,cap,"Move source");assertNoSymlinkAncestors(src);fs.unlinkSync(src);
+    }else{
+      // Portable Node rename does not offer an atomic no-overwrite directory
+      // primitive. Reserve the target name with an empty directory, then verify
+      // source identity immediately before rename. Unexpected target children
+      // cause the native rename to fail. Same-UID races remain out of scope.
+      fs.mkdirSync(dst,{mode:0o700});
+      verifyUnchanged(src,cap,"Move source");
+      assertNoSymlinkAncestors(src);assertNoSymlinkAncestors(dst);
+      fs.renameSync(src,dst);
+    }
+  }catch(e:any){
+    // Hard-link may be unavailable across volumes; directory rename may have
+    // created a reservation. Do not attempt cleanup/copy on uncertain state,
+    // since the operation cannot promise an atomic cross-volume move.
+    if(e.code==="EXDEV"||e.code==="EPERM")throw new Error("Cross-volume or unsupported move refused; source retained, review any backup reservation.");
+    throw e;
   }
-  if (hashPath(dst) !== cap.hash) throw new Error("Post-move hash verification failed.");
-  // NEVER chmod a symlink: chmod follows the link and would change the TARGET's mode.
-  if (cap.kind !== "symlink") try { fs.chmodSync(dst, cap.mode); } catch {}
+  assertNoSymlinkAncestors(dst);
+  if(hashPath(dst)!==cap.hash)throw new Error("Post-move hash mismatch; review source and backup.");
+  if(cap.kind!=="symlink")try{fs.chmodSync(dst,cap.mode);}catch{}
 }
 const deepEqual = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
 function jsonPathOf(it: Item): string[] {
@@ -632,11 +706,15 @@ function mergeFragment(j: any, mi: ManifestItem, frag: unknown) {
   const jp = jsonPathOf(mi); assertSafeJsonPath(jp);
   if (frag === undefined) throw new Error(`Fragment for ${mi.id} not found in verified backup; refusing restore.`);
   if (jp.join("/") === "permissions/allow") {
-    j.permissions = isObj(j.permissions) ? j.permissions : {}; const cur: string[] = Array.isArray(j.permissions.allow) ? j.permissions.allow : [];
+    if (Object.hasOwnProperty.call(j,"permissions")&&!isObj(j.permissions))throw new Error("Conflict: permissions changed type; preserving current value.");
+    j.permissions=j.permissions??{};
+    if(Object.hasOwnProperty.call(j.permissions,"allow")&&!Array.isArray(j.permissions.allow))throw new Error("Conflict: permission allowlist changed type; preserving current value.");
+    const cur:string[]=j.permissions.allow??[];
     j.permissions.allow = [...cur, ...(frag as string[]).filter(x => !cur.includes(x))]; return;
   }
   if (jp.join("/") === "hooks") {
-    j.hooks = isObj(j.hooks) ? j.hooks : {};
+    if(Object.hasOwnProperty.call(j,"hooks")&&!isObj(j.hooks))throw new Error("Conflict: hooks changed type; preserving current value.");
+    j.hooks=j.hooks??{};
     for (const [k, v] of Object.entries<any>(frag as any)) {
       if (DANGEROUS_KEYS.has(k)) throw new Error("Unsafe hooks key in backup; refusing.");
       if (k in j.hooks && !deepEqual(j.hooks[k], v)) throw new Error(`Conflict: hooks.${k} changed since quarantine; preserving current value.`);
@@ -644,7 +722,10 @@ function mergeFragment(j: any, mi: ManifestItem, frag: unknown) {
     } return;
   }
   let cur = j;
-  for (const s of jp.slice(0, -1)) { if (!isObj(cur[s])) cur[s] = {}; cur = cur[s]; }
+  for (const s of jp.slice(0,-1)) {
+    if(Object.hasOwnProperty.call(cur,s)&&!isObj(cur[s]))throw new Error("Conflict: ancestor changed type; preserving current value.");
+    if(!Object.hasOwnProperty.call(cur,s))cur[s]={};cur=cur[s];
+  }
   const last = jp[jp.length - 1];
   if (last in cur && !deepEqual(cur[last], frag)) throw new Error(`Conflict: ${jp.join(".")} was re-added with different content; preserving current value.`);
   cur[last] = frag;
@@ -701,7 +782,12 @@ export function panic(report: Report, opts: { apply?: boolean; only?: string[]; 
     const loc = mis[0].location;
     try {
       if (!manifest.roots!.some(r => within(r, loc))) throw new Error("Item location outside home/project roots; refusing.");
-      const cap = capture(loc); captures.set(key, cap);
+      assertNoSymlinkAncestors(loc);
+      const cap=capture(loc);
+      // Revalidate each original selected identity, not the display-normalized
+      // manifest action (whole-file group expansion may change the action).
+      for(const mi of mis){const original=planned.find(i=>i.id===mi.id);if(!original || itemIdentity(original,cap)!==original.id)throw new Error("Selected content identity is stale; refusing unreviewed mutation.");}
+      captures.set(key,cap);
       const backup = path.join(dir, `${mis[0].id}-${path.basename(loc).replace(/[^A-Za-z0-9._-]/g, "_")}`);
       let parentMode: number | undefined; try { parentMode = fs.lstatSync(path.dirname(loc)).mode & 0o7777; } catch {}
       for (const mi of mis) { mi.backup = backup; mi.originalHash = cap.hash; mi.mode = cap.mode; mi.parentMode = parentMode;
@@ -737,7 +823,7 @@ export function panic(report: Report, opts: { apply?: boolean; only?: string[]; 
         if (jsonMis.length) { const j = JSON.parse(out.replace(/^\uFEFF/, ""));
           for (const mi of jsonMis) stripFragment(j, mi);
           out = JSON.stringify(j, null, 2) + "\n"; }
-        writeAtomic(loc, out, cap.mode);
+        writeAtomic(loc, out, cap.mode, cap);
         const afterRaw = read(loc);
         for (const mi of mis) {
           const still = mi.action === "strip-toml-sections"
@@ -803,6 +889,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
       if (mi.action.startsWith("strip-") && kindOf(mi.backup) !== "file") throw new Error("Strip backup is not a regular file; refusing.");
       const backupHash = mi.action.startsWith("strip-") ? hashFile(mi.backup) : hashPath(mi.backup);
       if (!mi.originalHash || backupHash !== mi.originalHash) throw new Error("Backup hash mismatch/missing; refusing restore, destination untouched.");
+      assertNoSymlinkAncestors(mi.location);
       const parent = path.dirname(mi.location);
       if (!exists(parent)) { fs.mkdirSync(parent, { recursive: true, mode: mi.parentMode ?? 0o700 });
         if (mi.parentMode !== undefined) try { fs.chmodSync(parent, mi.parentMode); } catch {} }
@@ -810,6 +897,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
       if (mi.action.startsWith("strip-")) {
         const backupRaw = readSafe(mi.backup); if (backupRaw === null) throw new Error("Backup unreadable; refusing.");
         let mode = mi.mode ?? 0o600;
+        const currentCap=exists(mi.location)?capture(mi.location):null;
         if (mi.action === "strip-toml-sections") {
           const frag = extractTomlServer(backupRaw, mi.jsonPath![1]);
           if (frag === null) throw new Error("Server section not found in verified backup; refusing.");
@@ -817,7 +905,8 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
           if (exists(mi.location)) {
             if (kindOf(mi.location) !== "file") throw new Error("Current config is not a regular file; refusing merge.");
             mode = fs.lstatSync(mi.location).mode & 0o7777;
-            current = read(mi.location);
+            const readCurrent=readSafe(mi.location);if(readCurrent===null)throw new Error("Current config unreadable/oversized; refusing restore.");
+            current=readCurrent;
             const existing = extractTomlServer(current, mi.jsonPath![1]);
             if (existing !== null && existing.trim() !== frag.trim())
               throw new Error("Conflict: server section re-added with different content; preserving current value.");
@@ -827,7 +916,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
             for (const sib of manifest.items.filter(x => x.location === mi.location && x.action === "strip-toml-sections" && x.id !== mi.id && x.status !== "restored"))
               current = stripTomlServer(current, sib.jsonPath![1]);
           }
-          writeAtomic(mi.location, current, mode);
+          writeAtomic(mi.location, current, mode, currentCap);
           if (extractTomlServer(read(mi.location), mi.jsonPath![1]) === null) throw new Error("Restore verification failed.");
         } else {
           const backupJson = JSON.parse(backupRaw.replace(/^\uFEFF/, ""));
@@ -844,7 +933,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
               stripFragment(current, sib);
           }
           mergeFragment(current, mi, frag);
-          writeAtomic(mi.location, JSON.stringify(current, null, 2) + "\n", mode);
+          writeAtomic(mi.location, JSON.stringify(current, null, 2) + "\n", mode, currentCap);
           const got = extractFragment(JSON.parse(read(mi.location)), mi);
           const ok = jsonPathOf(mi).join("/") === "permissions/allow"
             ? (frag as string[]).every(x => (got as string[]).includes(x)) : deepEqual(got, frag);
@@ -853,6 +942,7 @@ export function restore(homeIn: string, manifestId: string, only?: string[]): Ma
       } else {
         if (exists(mi.location)) throw new Error(`Refusing to overwrite existing ${mi.location}.`);
         const cap = capture(mi.backup);
+        if(cap.hash!==mi.originalHash)throw new Error("Backup changed before restore; refusing.");
         moveVerified(mi.backup, mi.location, cap); movedBackups.add(mi.backup);
         if (hashPath(mi.location) !== mi.originalHash) throw new Error("Restored hash verification failed.");
         if (mi.mode !== undefined && cap.kind !== "symlink") try { fs.chmodSync(mi.location, mi.mode); } catch {}
@@ -878,25 +968,34 @@ export function verifyQuarantine(homeIn: string, manifestId: string): { manifest
   const home = path.resolve(homeIn);
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(manifestId) || manifestId.includes("..")) throw new Error("Invalid manifest id.");
   const dir = path.join(quarantineDir(home), manifestId);
+  assertNoSymlinkAncestors(path.join(dir,"manifest.json"));
   const manifest: Manifest = JSON.parse(readSafe(path.join(dir, "manifest.json")) || "null");
   if (!manifest || !Array.isArray(manifest.items)) throw new Error(`Manifest ${manifestId} not found/malformed.`);
-  const checks = manifest.items.filter(mi => mi.status === "quarantined").map(mi => {
+  const roots=[home,...(Array.isArray(manifest.roots)?manifest.roots:[])].map(r=>path.resolve(r));
+  const checks=manifest.items.map(mi=>{
+    if(mi.status!=="quarantined")return {id:mi.id,ok:false,detail:"Not quarantined: "+(mi.status||"unknown")};
     try {
-      if (!mi.backup || !exists(mi.backup)) return { id: mi.id, ok: false, detail: "backup missing" };
+      if(!path.isAbsolute(mi.location)||!roots.some(r=>within(r,mi.location)))return {id:mi.id,ok:false,detail:"location outside recorded roots"};
+      assertNoSymlinkAncestors(mi.location);
+      if (!mi.backup || !within(dir,mi.backup) || path.resolve(mi.backup)===path.resolve(dir) || !exists(mi.backup)) return { id: mi.id, ok: false, detail: "backup missing" };
       const bh = mi.action.startsWith("strip-") ? hashFile(mi.backup) : hashPath(mi.backup);
       if (bh !== mi.originalHash) return { id: mi.id, ok: false, detail: "backup hash mismatch" };
       if (mi.action.startsWith("strip-")) {
         if (!exists(mi.location)) return { id: mi.id, ok: true, detail: "config absent, backup intact" };
-        const stillThere = mi.action === "strip-toml-sections"
-          ? extractTomlServer(read(mi.location), mi.jsonPath![1]) !== null
-          : (() => { const frag = extractFragment(JSON.parse(read(mi.location).replace(/^\uFEFF/, "")), mi);
-              return frag !== undefined && !(Array.isArray(frag) && frag.length === 0); })();
+        if(kindOf(mi.location)!=="file")return {id:mi.id,ok:false,detail:"current config is not a regular file"};
+        const current=readSafe(mi.location);
+        if(current===null)return {id:mi.id,ok:false,detail:"current config unreadable/oversized"};
+        const stillThere=mi.action==="strip-toml-sections"
+          ? extractTomlServer(current,mi.jsonPath![1])!==null
+          : (()=>{const frag=extractFragment(JSON.parse(current.replace(/^\uFEFF/,"")),mi);
+            const jp=jsonPathOf(mi).join("/");
+            return frag!==undefined&&!((jp==="permissions/allow"||jp==="allow")&&Array.isArray(frag)&&frag.length===0);})();
         return { id: mi.id, ok: !stillThere, detail: stillThere ? "STILL PRESENT in config (drift/re-added)" : "stripped from config, backup intact" };
       }
       return { id: mi.id, ok: !exists(mi.location), detail: exists(mi.location) ? "STILL PRESENT at original location (drift/re-created)" : "absent from original location, backup intact" };
     } catch (e: any) { return { id: mi.id, ok: false, detail: redactText(e.message) }; }
   });
-  return { manifestId, ok: checks.every(c => c.ok), checks };
+  return {manifestId,ok:manifest.status==="complete"&&checks.length>0&&checks.every(c=>c.ok),checks};
 }
 
 export function status(homeIn: string) {
